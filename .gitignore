@@ -1,0 +1,4 @@
+__pycache__/
+# ENTSO-E per-unit data: >100 MB (over GitHub's file limit), rebuilt by nedladdning_entsoe_enheter.py
+cache/entsoe_enheter/
+cache/entsoe_produktion_per_enhet_SE.csv
