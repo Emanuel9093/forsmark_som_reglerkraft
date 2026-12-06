@@ -3,5 +3,6 @@ __pycache__/
 cache/entsoe_enheter/
 cache/entsoe_produktion_per_enhet_SE.csv
 
-# Utforskande figurer (skripten i utforskning/ versionshanteras, bilderna inte)
+# Utforskande figurer (ritas av plotta.py utforskning, versionshanteras inte)
+figurer/utforskning/
 utforskning/figurer/
