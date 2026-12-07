@@ -8,7 +8,8 @@ Ritar alla våra figurer (text i figurerna på engelska).
   python plotta.py gamla           ritar om de gamla figurerna i figurer/old_pictures/
 
 Mappar:
-  figurer/resultat/       resultat från simuleringen (basfallet: 59 MW, bud = B, med CM)
+  figurer/resultat/       resultat från simuleringen (basfallet: mFRR ned 59 MW, bud = B, CM,
+                          plus day-ahead-bud vid B och EAM upp). Alla belopp i EUR (11 SEK/EUR).
   figurer/analysis/       marknadsanalys och modellens indata/metod
   figurer/old_pictures/   figurer som ersatts av en bättre figur eller inte längre används
 
@@ -21,6 +22,7 @@ Grupper och filer:
                analysis/model_bid_curves_energy_down_SE3.png
                analysis/f3_efficiency_seasonal.png        verkningsgrad η(t) och termisk effekt
                analysis/clearing_example_plateau.png      hur vårt bud läggs in som en platå
+               analysis/f3_observed_ramp_rates_2026.png   observerade ramphastigheter (varför 5,9 MW/min)
   resultat     resultat/results_annual_scenarios.png      intäkter per år och scenario
                resultat/results_monthly_base.png          basfallet per månad
                resultat/prices_with_and_without_F3.png    CM- och nedpris med/utan oss + aktiveringar
@@ -381,71 +383,83 @@ def fig_klarering_exempel(u, per):
 
 # ================================================================ resultat
 def fig_resultat_ar(res):
-    fall = [("bas", "B", "Base: observed ramp, 59 MW"), ("iaea", "B", "IAEA ramp: 24 MW/min, 240 MW")]
-    farg = [MORKBLA, LILA]
+    fall = [("bas", "nej", "mFRR\nonly"), ("bas", "ja", "Base"), ("iaea", "ja", "Faster\nramp")]
     ar = sorted({r["ar"] for r in res})
-    fig, ax = plt.subplots(figsize=(13, 6.3))
-    w = 0.34
-    for i, (rf, bud, namn) in enumerate(fall):
-        rr = {r["ar"]: r for r in res if r["rampfall"] == rf and r["EAM_bud"] == bud and r["CM"] == "ja"}
-        x = np.arange(len(ar)) + (i - 0.5) * w
-        k = np.array([rr[a]["EUR_SEK"] for a in ar]) / 1e6
-        cm = np.array([rr[a]["CM_intakt_EUR"] for a in ar]) * k
-        ex = np.array([rr[a]["EAM_netto_exkl_extrempriser_EUR"] for a in ar]) * k
-        alla = np.array([rr[a]["EAM_netto_EUR"] for a in ar]) * k
-        c = farg[i]
-        ax.bar(x, cm, w * 0.92, color=c)
-        ax.bar(x, ex, w * 0.92, bottom=cm, color=c, alpha=0.55)
-        ax.bar(x, alla - ex, w * 0.92, bottom=cm + ex, color="white", edgecolor=c, hatch="///", lw=0.8)
-        for xi, tot in zip(x, cm + alla):
-            ax.annotate(f"{tot:.0f}", (xi, tot), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=11)
-    ax.set_xticks(np.arange(len(ar)), [f"{a}" + (" (to Nov)" if a == ar[-1] else "") for a in ar])
-    ax.set_ylabel("MSEK per year")
-    ax.set_title("Value of mFRR down-regulation for Forsmark 3, EAM bid = B", loc="left", pad=12)
+    delar = [("CM_intakt_EUR", MORKBLA, 1, None, "CM down revenue"),
+             ("EAM_netto_exkl_extrempriser_EUR", BLA, 0.55, None, "EAM down net"),
+             ("_extrem", "white", 1, "///", "EAM down from |price| > 1000"),
+             ("DA_sparat_EUR", ORANGE, 1, None, "Day-ahead: no production when spot < B"),
+             ("EAM_upp_netto_EUR", ORANGE, 0.45, None, "EAM up from the lower level")]
+    fig, ax = plt.subplots(figsize=(13, 6.6))
+    w, xt, xl = 0.26, [], []
+    for i, (rf, da, namn) in enumerate(fall):
+        rr = {r["ar"]: r for r in res if r["rampfall"] == rf and r["dagfore"] == da}
+        x = np.arange(len(ar)) + (i - 1) * (w + 0.03)
+        b = np.zeros(len(ar))
+        for nyckel, c, a, hatch, _ in delar:
+            if nyckel == "_extrem":
+                v = np.array([rr[y]["EAM_netto_EUR"] - rr[y]["EAM_netto_exkl_extrempriser_EUR"] for y in ar]) / 1e6
+            else:
+                v = np.array([rr[y][nyckel] for y in ar]) / 1e6
+            ax.bar(x, v, w, bottom=b, color=c, alpha=a, hatch=hatch,
+                   edgecolor=BLA if hatch else "none", lw=0.8 if hatch else 0)
+            b = b + v
+        for xi, tot in zip(x, b):
+            ax.annotate(f"{tot:.1f}", (xi, tot), xytext=(0, 3), textcoords="offset points", ha="center",
+                        fontsize=12, fontweight="bold" if da == "ja" and rf == "bas" else "normal")
+        xt += list(x); xl += [namn] * len(ar)
+    ax.set_xticks(xt, xl, fontsize=10)
+    for j, y in enumerate(ar):
+        ax.annotate(y + (" (to Nov)" if y == ar[-1] else ""), (j, 0), xytext=(0, -46), textcoords="offset points",
+                    ha="center", fontsize=13, annotation_clip=False)
+    ax.set_ylabel("M€ per year")
+    ax.set_title("Value for Forsmark 3 compared with no regulation", loc="left", pad=12)
     from matplotlib.patches import Patch
-    h = [Patch(color=c, label=n) for c, (_, _, n) in zip(farg, fall)]
-    h += [Patch(color=GRA, label="solid: CM revenue"), Patch(color=GRA, alpha=0.55, label="light: EAM net"),
-          Patch(facecolor="white", edgecolor=GRA, hatch="///", label="hatched: EAM from |price| > 1000")]
-    ax.legend(handles=h, loc="upper left", fontsize=10, ncol=2)
-    ax.set_ylim(0, ax.get_ylim()[1] * 1.2)
-    notis(fig, "EAM net = saved variable cost B (fuel, waste fee, variable O&M) minus the down price paid. CM bid 0.1 EUR/MW/h. "
-               "Extreme prices (−10 000 and −4 750 EUR/MWh in 2025) may be adjusted ex post by SvK. IAEA case: assumed 2 % of "
-               "rated power per minute down to 80 %, cf. IAEA (2018) NP-T-3.23; it takes over half of SE3's own CM down market.", 150)
+    h = [Patch(facecolor=c, alpha=a, hatch=hh, edgecolor=BLA if hh else "none", label=n) for _, c, a, hh, n in delar]
+    ax.legend(handles=h, loc="upper left", fontsize=10)
+    ax.set_ylim(0, ax.get_ylim()[1] * 1.15)
+    notis(fig, "mFRR only = 59 MW of mFRR down (CM + EAM), bid = variable cost B. Base = the same plus a day-ahead bid at B: "
+               "F3 runs at 80 % when spot < B and can regulate up from there. Faster ramp = 2 % of rated power per minute "
+               "(240 MW), cf. IAEA (2018) NP-T-3.23. Extreme prices (−10 000 and −4 750 €/MWh in 2025) may be adjusted by SvK.", 150)
     fig.tight_layout(rect=(0, 0.09, 1, 1))
     spara(fig, "results_annual_scenarios.png", UT_RES)
 
 
-def fig_resultat_manad(per, cmt, kost):
+def fig_resultat_manad(per, cmt, dar):
     m = defaultdict(lambda: defaultdict(float))
     for p in per:
         if p["akt_MW"] > 0:
-            k = kost[int(p["t"][:4])]["eur_sek"] / 1e6
             x = m[p["t"][:7]]
-            v = p["MWh_el"] * (p["B"] - p["p_ny"]) * k
+            v = p["MWh_el"] * (p["B"] - p["p_ny"]) / 1e6
             x["eam"] += v if abs(p["p_hist"]) <= sim.EXTREM_PRIS else 0
             x["extrem"] += v if abs(p["p_hist"]) > sim.EXTREM_PRIS else 0
             x["gwh"] += p["MWh_el"] / 1e3
     for r in cmt:
         if r["akt_MW"] > 0:
-            m[r["t"][:7]]["cm"] += r["akt_MW"] * r["p_ny"] * kost[int(r["t"][:4])]["eur_sek"] / 1e6
+            m[r["t"][:7]]["cm"] += r["akt_MW"] * r["p_ny"] / 1e6
+    for r in dar:
+        x = m[r["t"][:7]]
+        x["da"] += (r["spar_EUR"] + r["upp_EUR"]) / 1e6
+        x["gwh_da"] += (r["MWh_el"] - r["upp_MWh"]) / 1e3
     mn = sorted(m)
     x = [dt.datetime.strptime(k + "-15", "%Y-%m-%d") for k in mn]
-    cm = np.array([m[k]["cm"] for k in mn]); ea = np.array([m[k]["eam"] for k in mn]); ex = np.array([m[k]["extrem"] for k in mn])
+    g = lambda n: np.array([m[k][n] for k in mn])
+    cm, ea, ex, da = g("cm"), g("eam"), g("extrem"), g("da")
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(13, 7.5), sharex=True, gridspec_kw={"height_ratios": [1.5, 1]})
-    a1.bar(x, cm, 24, color=MORKBLA, label="CM revenue")
-    a1.bar(x, ea, 24, bottom=cm, color=ORANGE, label="EAM net (|price| ≤ 1000)")
-    a1.bar(x, ex, 24, bottom=cm + np.maximum(ea, 0), color="white", edgecolor=ORANGE, hatch="///", label="EAM net from |price| > 1000")
-    a1.set_ylabel("MSEK per month")
-    a1.set_title("Base case (59 MW, bid = B): monthly value and activated energy", loc="left", pad=12)
+    a1.bar(x, cm, 24, color=MORKBLA, label="CM down revenue")
+    a1.bar(x, ea, 24, bottom=cm, color=BLA, alpha=0.55, label="EAM down net (|price| ≤ 1000)")
+    a1.bar(x, ex, 24, bottom=cm + np.maximum(ea, 0), color="white", edgecolor=BLA, hatch="///", label="EAM down from |price| > 1000")
+    a1.bar(x, da, 24, bottom=cm + np.maximum(ea, 0) + ex, color=ORANGE, label="Day-ahead bid + EAM up")
+    a1.set_ylabel("M€ per month")
+    a1.set_title("Base case: monthly value and energy not produced", loc="left", pad=12)
     a1.legend(loc="upper left", fontsize=11)
-    a2.bar(x, [m[k]["gwh"] for k in mn], 24, color=GRON)
-    a2.set_ylabel("Activated down energy (GWh)")
-    a2.axvline(dt.datetime(2025, 3, 5), color=GRA, ls=":", lw=1.3)
-    a2.annotate("EAM starts (15-min)", (dt.datetime(2025, 3, 5), a2.get_ylim()[1] * 0.9), xytext=(5, 0),
-                textcoords="offset points", fontsize=10, color="#52514e")
+    a2.bar(x, g("gwh"), 24, color=BLA, label="mFRR down activated")
+    a2.bar(x, g("gwh_da"), 24, bottom=g("gwh"), color=ORANGE, label="Day-ahead reduction (net of up-regulation)")
+    a2.set_ylabel("GWh not produced")
+    a2.legend(loc="upper left", fontsize=10)
     a2.xaxis.set_major_locator(mdates.MonthLocator(bymonth=(1, 4, 7, 10)))
     a2.xaxis.set_major_formatter(mdates.DateFormatter("%b\n%Y"))
-    notis(fig, "Months without bars: F3 unavailable (outage or 14-day quarantine after restart) or no profitable activations. "
+    notis(fig, "Months without bars: F3 unavailable (outage or 14-day quarantine after restart). "
                "Before 5 Mar 2025 the energy market was RKM (hourly).")
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     spara(fig, "results_monthly_base.png", UT_RES)
@@ -515,7 +529,10 @@ def fig_aktiveringspris(per):
     spara(fig, "activation_price_histogram.png", UT_RES)
 
 
-def fig_zoom(u, per):
+ZOOM_DAG = "2025-04-03"     # dag med både day-ahead-block (80 %) och många mFRR-aktiveringar
+
+
+def fig_zoom(u, per, dar, d=ZOOM_DAG):
     # EAM-dygnet med flest av/på-växlingar (visar kvartsdynamiken), bland dygn med minst 40 aktiverade kvartar
     dag, akt_kv = defaultdict(float), defaultdict(set)
     for p in per:
@@ -527,13 +544,15 @@ def fig_zoom(u, per):
         tider = [f"{h:02d}:{m:02d}" for h in range(24) for m in (0, 15, 30, 45)]
         on = [t in akt_kv[d] for t in tider]
         return sum(a != b for a, b in zip(on, on[1:]))
-    d = max((d for d in akt_kv if len(akt_kv[d]) >= 40), key=vaxlingar)
+    if d is None:
+        d = max((d for d in akt_kv if len(akt_kv[d]) >= 40), key=vaxlingar)
     pp = sorted((p for p in per if p["t"][:10] == d), key=lambda p: p["t"])
     spot = bk.las_spot()
     t0 = tid(d + " 00:00")
     kv = [t0 + dt.timedelta(minutes=15 * i) for i in range(96)]
     nyckel = {p["t"][:16]: p for p in pp}
-    hist, ny, s, akt, base = [], [], [], [], []
+    hist, ny, s, akt, base, faktisk = [], [], [], [], [], []
+    red = {r["t"]: r["red_MW"] for r in dar}
     for t in kv:
         k = t.strftime("%Y-%m-%d %H:%M")
         p = nyckel.get(k) or nyckel.get(t.strftime("%Y-%m-%d %H:00"))
@@ -541,7 +560,8 @@ def fig_zoom(u, per):
         hist.append(p["p_hist"] if p else np.nan)
         ny.append(p["p_ny"] if p else np.nan)
         akt.append(p["akt_MW"] if p else 0.0)
-        base.append(u.f3.get(t.strftime("%Y-%m-%d %H:00"), np.nan))
+        base.append(u.f3.get(t.strftime("%Y-%m-%d %H:00"), np.nan) - red.get(t.strftime("%Y-%m-%d %H:00"), 0.0))
+        faktisk.append(u.f3.get(t.strftime("%Y-%m-%d %H:00"), np.nan))
     B = np.mean([p["B"] for p in pp])
     base = np.array(base); akt = np.array(akt)
     # Minutprofil enligt standardprodukten: ramp mellan T−5 och T+5 kring varje kvartsgräns
@@ -554,7 +574,23 @@ def fig_zoom(u, per):
     kx.append(24 * 60 + 5); ky.append(0.0)
     avv = np.interp(m, kx, ky)
     t_m = [t0 + dt.timedelta(minutes=int(x)) for x in m]
-    bas_m = np.array([base[min(max(int(x) // 15, 0), 95)] for x in m])
+    # Day-ahead-plan per minut: ramp ned (7.0 MW/min) i blockets början, upp (5.9 MW/min) före slutet
+    def red_min(x):
+        tt = t0 + dt.timedelta(minutes=int(x))
+        hk = lambda q: q.strftime("%Y-%m-%d %H:00")
+        rr = red.get(hk(tt), 0.0)
+        if rr <= 0:
+            return 0.0
+        b0 = tt.replace(minute=0)
+        while red.get(hk(b0 - dt.timedelta(hours=1))):
+            b0 -= dt.timedelta(hours=1)
+        b1 = tt.replace(minute=0) + dt.timedelta(hours=1)
+        while red.get(hk(b1)):
+            b1 += dt.timedelta(hours=1)
+        ms, me = (tt - b0).total_seconds() / 60, (b1 - tt).total_seconds() / 60
+        return rr * min(1.0, ms / (rr / sim.RAMPFALL["bas"]["ned"]), me / (rr / sim.RAMPFALL["bas"]["upp"]))
+    fakt0 = np.array([u.f3.get((t0 + dt.timedelta(minutes=int(x))).strftime("%Y-%m-%d %H:00"), np.nan) for x in m])
+    bas_m = fakt0 - np.array([red_min(x) for x in m])
     # 3-timmarsfönster med flest växlingar för detaljpanelen
     on = akt > 0
     vx = [sum(on[j] != on[j - 1] for j in range(i + 1, i + 12)) for i in range(96 - 12)]
@@ -562,20 +598,25 @@ def fig_zoom(u, per):
 
     fig, (a1, a2, a3) = plt.subplots(3, 1, figsize=(13, 11), gridspec_kw={"height_ratios": [1.2, 1, 1.1]})
     a1.step(kv, s, where="post", color=BLA, lw=1.8, label="Spot SE3")
+    sh = [np.nanmean([x for x in s[i - i % 4:i - i % 4 + 4] if x is not None]) for i in range(96)]
+    a1.step(kv, sh, where="post", color=BLA, lw=1.2, ls=":", label="Spot, hourly mean")
     a1.step(kv, hist, where="post", color=GRA, lw=1.8, label="Down price, historical")
     a1.step(kv, ny, where="post", color=ORANGE, lw=1.8, label="Down price with Forsmark 3")
     a1.axhline(B, color=ROD, lw=1.3, ls="--", label=f"Our bid = B ≈ {B:.0f}")
     a1.set_ylabel("EUR/MWh")
     lo = np.nanmin(hist + [0]) if np.isfinite(np.nanmin(hist + [0])) else -50
     a1.set_ylim(max(lo - 10, -300), np.nanmax(s) + 15)
-    a1.set_title(f"Zoom: {d} – many activations ({len(akt_kv[d])} activated quarters, {dag[d]:.0f} MWh)", loc="left", pad=12)
+    a1.set_title(f"Zoom: {d} – day-ahead block and mFRR down ({len(akt_kv[d])} activated quarters, {dag[d]:.0f} MWh)", loc="left", pad=12)
     a1.legend(loc="lower left", fontsize=10, ncol=2)
-    a2.plot(t_m, bas_m, color=GRA, lw=1.6, label="Planned output (actual, no mFRR)")
+    fakt_m = np.array([faktisk[min(max(int(x) // 15, 0), 95)] for x in m])
+    if np.nanmax(fakt_m - bas_m) > 1:
+        a2.plot(t_m, fakt_m, color=GRA, lw=1.2, ls=":", label="Actual output")
+    a2.plot(t_m, bas_m, color=GRA, lw=1.6, label="Day-ahead plan (80 % when hourly spot < B for ≥ 2 h)")
     a2.plot(t_m, bas_m - avv, color=LILA, lw=1.6, label="With activations (ramp T−5 to T+5)")
     a2.fill_between(t_m, bas_m - avv, bas_m, color=LILA, alpha=0.2, lw=0)
     a2.axvspan(f0, f1, color=ORANGE, alpha=0.08, lw=0, label="Detail below")
     a2.set_ylabel("Electric output (MW)")
-    a2.set_ylim(np.nanmin(base - akt) - 40, np.nanmax(base) + 20)
+    a2.set_ylim(np.nanmin(base - akt) - 40, np.nanmax(faktisk) + 20)
     a2.legend(loc="lower left", fontsize=10, ncol=3)
     for a in (a1, a2):
         a.set_xlim(kv[0], kv[0] + dt.timedelta(days=1))
@@ -608,28 +649,111 @@ def fig_zoom(u, per):
     spara(fig, "zoom_day_most_activations.png", UT_RES)
 
 
-def fig_bransle(per, kost):
-    a = sorted((p for p in per if p["akt_MW"] > 0), key=lambda p: p["t"])
-    t = [tid(p["t"]) for p in a]
-    natU = np.cumsum([p["MWh_th"] / kost[int(p["t"][:4])]["MWh_th_per_kgU"] * kost[int(p["t"][:4])]["natU_per_kgU"] / 1e3 for p in a])
-    sek = np.cumsum([p["MWh_el"] * p["B"] * kost[int(p["t"][:4])]["eur_sek"] / 1e6 for p in a])
+def fig_bransle(per, kost, dar):
+    hand = [(p["t"], p["MWh_th"], p["MWh_el"] * p["B"]) for p in per if p["akt_MW"] > 0]
+    hand += [(r["t"], (r["MWh_el"] - r["upp_MWh"]) / r["eta"], (r["MWh_el"] - r["upp_MWh"]) * r["B"]) for r in dar]
+    hand.sort()
+    t = [tid(h[0]) for h in hand]
+    natU = np.cumsum([th / kost[int(tt[:4])]["MWh_th_per_kgU"] * kost[int(tt[:4])]["natU_per_kgU"] / 1e3
+                      for tt, th, _ in hand])
+    eur = np.cumsum([e / 1e6 for _, _, e in hand])
     fig, a1 = plt.subplots(figsize=(12, 5.8))
     a1.plot(t, natU, color=GRON, lw=2.4, label="Natural uranium saved (t)")
     a1.set_ylabel("Natural uranium saved (tonnes)", color=GRON)
     a2 = a1.twinx()
-    a2.plot(t, sek, color=MORKBLA, lw=2, ls="--", label="Saved variable cost (MSEK)")
-    a2.set_ylabel("Saved variable cost (MSEK)", color=MORKBLA)
+    a2.plot(t, eur, color=MORKBLA, lw=2, ls="--", label="Saved variable cost (M€)")
+    a2.set_ylabel("Saved variable cost (M€)", color=MORKBLA)
     a2.spines["right"].set_visible(True)
     a2.grid(False)
-    a1.set_title("Base case: cumulative fuel and cost saved by down-regulation", loc="left", pad=12)
+    a1.set_title("Base case: cumulative fuel and cost saved", loc="left", pad=12)
     a1.xaxis.set_major_locator(mdates.MonthLocator(bymonth=(1, 4, 7, 10)))
     a1.xaxis.set_major_formatter(mdates.DateFormatter("%b\n%Y"))
     h1, l1 = a1.get_legend_handles_labels(); h2, l2 = a2.get_legend_handles_labels()
     a1.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=11)
-    notis(fig, "Thermal energy saved = electric energy / η(t); 50 GWd/tU burnup → 1200 MWh_th per kg enriched U; "
-               "9.4 kg natural U and 7.9 SWU per kg. Saved cost = fuel + waste fee + variable O&M.")
+    notis(fig, "mFRR down plus day-ahead reduction, net of up-regulation. Heat saved = electricity saved / η(t); "
+               "50 MWd per kg fuel → 1200 MWh heat per kg; 9.4 kg natural U and 7.9 SWU per kg. "
+               "Saved cost = fuel + waste fee + variable O&M.")
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     spara(fig, "fuel_saved_cumulative.png", UT_RES)
+
+
+def fig_ramper():
+    """Observerade ramphastigheter vid F3:s sex senaste regleringar på hög effekt (2026).
+
+    ENTSO-E ger timvärden, så en ramp mellan två stabila timmar måste ha skett inom de
+    mellanliggande timmarna: hastigheten är minst ΔP / (max(k−1, 1)·60) MW/min."""
+    import pandas as pd
+    H = pd.Timedelta(hours=1)
+    handelser = ["2026-01-17 10:00", "2026-04-22 11:00", "2026-07-04 10:00",
+                 "2026-09-29 09:00", "2026-10-14 13:00", "2026-11-10 10:00"]
+    filer = sorted(f for f in os.listdir(sim.CACHE) if f.startswith(("forsmark3_effekt_2025", "forsmark3_effekt_2026")))
+    P = pd.concat([pd.read_csv(os.path.join(sim.CACHE, f), parse_dates=["time_utc"]).set_index("time_utc")["P_MW"]
+                   for f in filer])
+    P.index = pd.to_datetime(P.index, utc=True)
+    P = P[~P.index.duplicated()].sort_index().resample("1h").first().tz_convert("Europe/Stockholm")
+    ev = pd.read_csv(os.path.join(sim.CACHE, "forsmark3_handelser.csv"))
+    for c in ("start", "stop"):
+        ev[c] = pd.to_datetime(ev[c], utc=True).dt.tz_convert("Europe/Stockholm")
+
+    def ramper(x, tol=50):
+        out, cur = [], None
+        for tt, v in x.diff().items():
+            sgn = np.sign(v) if abs(v) > tol else 0
+            if sgn != 0 and cur is not None and sgn == cur["sgn"]:
+                cur["end"], cur["dP"], cur["k"] = tt, cur["dP"] + v, cur["k"] + 1
+            else:
+                if cur is not None:
+                    out.append(cur)
+                cur = dict(sgn=sgn, start=tt - H, end=tt, dP=v, k=1) if sgn != 0 else None
+        if cur is not None:
+            out.append(cur)
+        for r in out:
+            r["rate"] = abs(r["dP"]) / (max(r["k"] - 1, 1) * 60)
+        return out
+
+    rader, spar = [], []
+    for s in handelser:
+        s = pd.Timestamp(s, tz="Europe/Stockholm")
+        w = P[s - 2 * H: s + pd.Timedelta(hours=72)]
+        R = ramper(w)
+        upp = next(r for r in R if r["sgn"] > 0 and r["dP"] > 100)
+        ned = [r for r in R if r["sgn"] < 0 and r["end"] <= upp["start"]]
+        o = ev[(ev["start"] <= s + 2 * H) & (ev["stop"] >= s - H)]
+        planerad = (o["typ"] == "Planerad").any()
+        rader.append((f"{s:%d %b}", planerad, max(ned, key=lambda r: abs(r["dP"]))["rate"], upp["rate"]))
+        spar.append((P[s - 3 * H: s + pd.Timedelta(hours=30)], s, planerad))
+
+    fig = plt.figure(figsize=(13, 8.2))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.25, 1])
+    ax = fig.add_subplot(gs[0, :])
+    cmap = plt.get_cmap("viridis")
+    for i, ((x, t0, pl), r) in enumerate(zip(spar, rader)):
+        ax.step((x.index - t0) / H, x.values, where="post", lw=1.8, color=cmap(i / (len(spar) - 1)),
+                ls="-" if pl else "--", label=r[0] + ("" if pl else " (unplanned)"))
+    ax.set_xlim(-3, 30)
+    ax.set_ylim(600, 1260)
+    ax.set_xlabel("Hours after the start of the regulation")
+    ax.set_ylabel("Electric output (MW)")
+    ax.set_title("Forsmark 3's six latest power reductions from full power, 2026 (hourly averages)", loc="left", pad=10)
+    ax.legend(fontsize=10, ncol=3, loc="lower right")
+    for j, (kol, titel, val) in enumerate([(2, "Down: largest ramp", 7.0), (3, "Up: fast ramp from the low level", 5.9)]):
+        a = fig.add_subplot(gs[1, j])
+        v = [r[kol] for r in rader]
+        a.bar(range(len(v)), v, 0.6, color=[BLA if r[1] else ROD for r in rader], alpha=0.85)
+        for xi, vi in enumerate(v):
+            a.text(xi, vi, f"≥{vi:.1f}", ha="center", va="bottom", fontsize=11)
+        a.axhline(val, color=ORANGE, lw=2, ls="--")
+        a.text(len(v) - 0.5, val * 1.04, f"model: {val} MW/min", ha="right", va="bottom", color=ORANGE, fontsize=12)
+        a.set_xticks(range(len(v)), [r[0] for r in rader], fontsize=10)
+        a.set_ylabel("MW/min (lower bound)")
+        a.set_ylim(0, 8.5)
+        a.set_title(titel, loc="left", fontsize=14)
+        a.grid(axis="x", visible=False)
+    notis(fig, "Blue = planned, red = unplanned (UMM). ENTSO-E gives hourly values, so a ramp between two stable hours "
+               "happened within the hour(s) in between: the true rate is at least this high. The model uses the highest "
+               "observed rates. The slower up-ramp (5.9 MW/min × 10 min = 59 MW) sets our bid volume.", 150)
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    spara(fig, "f3_observed_ramp_rates_2026.png")
 
 
 # ================================================================ gamla figurer (old_pictures)
@@ -775,19 +899,21 @@ def main(grupper):
     if alla or {"marknad", "modell", "resultat"} & set(grupper):
         utfall = sim.kor()
         u, per, cmt, kost = utfall["underlag"], utfall["perioder"], utfall["cm"], utfall["kostnad"]
+        dar = utfall["da"]
     if alla or "marknad" in grupper:
         fig_pris_och_f3(u)
     if alla or "modell" in grupper:
         fig_modellkurvor()
         fig_verkningsgrad(u)
         fig_klarering_exempel(u, per)
+        fig_ramper()
     if alla or "resultat" in grupper:
         fig_resultat_ar(utfall["resultat"])
-        fig_resultat_manad(per, cmt, kost)
+        fig_resultat_manad(per, cmt, dar)
         fig_priser_med_utan(per, cmt)
         fig_aktiveringspris(per)
-        fig_zoom(u, per)
-        fig_bransle(per, kost)
+        fig_zoom(u, per, dar)
+        fig_bransle(per, kost, dar)
     if "gamla" in grupper:
         gammal_spot_minus_ned()
         rader = utf_las_cm()

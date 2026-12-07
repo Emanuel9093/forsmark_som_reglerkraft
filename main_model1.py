@@ -1140,8 +1140,8 @@ if os.getcwd() not in sys.path:
 
 import simulering as sim
 
-# Leos kostnader och EUR/SEK från prisfilen i cell 1. 2026 saknas i cell 1:
-# då används 2025 års värden.
+# Leos kostnader från cell 1, omräknade till EUR med fast kurs sim.EUR_SEK (11 SEK/EUR).
+# 2026 saknas i cell 1: då används 2025 års värden.
 kostnad_c = sim.kostnad_fran_leo(
     usd_sek=USD_SEK,
     uran_usd_kgU=URAN_USD_kgU,
@@ -1153,13 +1153,14 @@ kostnad_c = sim.kostnad_fran_leo(
     natU_per_kgU=NATURLIGT_URAN_kg_per_kgU,
     swu_per_kgU=SWU_per_kgU,
     utbranning_GWd_tU=UTBRANNING_GWd_tU,
-    eur_sek=df_bas.groupby("year")["EUR_SEK"].mean().to_dict(),
+    eur_sek={2024: sim.EUR_SEK},
 )
 
 utfall_c = sim.kor(kost=kostnad_c, spara=False)
 df_c_resultat = pd.DataFrame(utfall_c["resultat"])
 df_c_perioder = pd.DataFrame(utfall_c["perioder"])    # basfallet, varje nedreglerad period
 df_c_cm = pd.DataFrame(utfall_c["cm"])                # basfallet, varje CM-timme
+df_c_da = pd.DataFrame(utfall_c["da"])                # basfallet, varje timme med day-ahead-minskning
 
 print("\nCell 6 är färdig: Scenario C simulerat",
       f"({len(df_c_resultat)} rader, F3-data till {utfall_c['underlag'].slut} UTC).")
@@ -1168,56 +1169,51 @@ print("\nCell 6 är färdig: Scenario C simulerat",
 #%% CELL 7 – RESULTAT SCENARIO C
 
 print("\n" + "=" * 65)
-print("SCENARIO C – mFRR MED BUDKURVOR (bas: 59 MW, bud = B, med CM)")
+print("SCENARIO C – BAS: mFRR NED 59 MW (bud B, CM) + DAY-AHEAD-BUD VID B (EUR)")
 print("=" * 65)
 
 for ar, k in kostnad_c.items():
     print(f"{ar}: rörlig kostnad B = {k['bransle_eur_per_MWh_th']:.2f} EUR/MWh_th / eta"
           f" + avfall {k['avfall_eur_MWh']:.2f} + drift {k['drift_eur_MWh']:.2f} EUR/MWh_el"
-          f"  (EUR/SEK {k['eur_sek']:.3f})")
+          f"  (EUR/SEK {k['eur_sek']:.1f})")
 
-bas_c = df_c_resultat[
-    (df_c_resultat["rampfall"] == "bas")
-    & (df_c_resultat["EAM_bud"] == "B")
-    & (df_c_resultat["CM"] == "ja")
-].set_index("ar")
+bas_c = df_c_resultat[(df_c_resultat["rampfall"] == "bas") & (df_c_resultat["dagfore"] == "ja")].set_index("ar")
 
 for ar, rad in bas_c.iterrows():
-    eur_sek = rad["EUR_SEK"]
     print(f"\nÅR {ar}")
     print("-" * 45)
-    print(f"Aktiveringar (perioder): {rad['aktiveringar']:,}")
-    print(f"Nedreglerad energi: {rad['aktiverad_MWh_el']:,.0f} MWh el"
-          f" ({rad['aktiverad_MWh_th']:,.0f} MWh termisk,"
-          f" {rad['andel_av_F3_produktion_%']:.2f} % av F3:s produktion)")
-    print(f"Medelpris vid aktivering: {rad['medelpris_ned_EUR_MWh']} EUR/MWh"
-          f" (rörlig kostnad B {rad['B_medel_EUR_MWh']} EUR/MWh)")
+    print(f"mFRR-aktiveringar (perioder): {rad['aktiveringar']:,}")
+    print(f"Nedreglerad energi mFRR: {rad['aktiverad_MWh_el']:,.0f} MWh el")
+    print(f"Day-ahead: {rad['DA_timmar']:,} timmar på 80 %, {rad['DA_minskning_MWh_el']:,.0f} MWh el,"
+          f" varav {rad['EAM_upp_MWh']:,.0f} MWh uppreglerat igen")
+    print(f"Ej producerat netto: {rad['sparad_el_MWh_netto']:,.0f} MWh el"
+          f" ({rad['andel_av_F3_produktion_%']:.2f} % av F3:s produktion)")
     print("\nSPARAT BRÄNSLE")
     print(f"Anrikat uran: {rad['sparat_anrikat_uran_kgU']:,.0f} kgU")
     print(f"Natururan: {rad['sparat_natururan_ton']:.2f} ton")
     print(f"Anrikningsarbete: {rad['sparat_SWU']:,.0f} SWU")
-    print(f"Bränslekostnad: {rad['sparad_branslekostnad_SEK'] / 1e6:.2f} MSEK")
-    print(f"Avfallsavgift: {rad['sparad_avfallsavgift_SEK'] / 1e6:.2f} MSEK")
-    print(f"Rörlig drift: {rad['sparad_rorlig_drift_SEK'] / 1e6:.2f} MSEK")
-    print("\nMARKNAD")
-    print(f"Betalt för nedreglering: {rad['betalt_for_nedreglering_EUR'] * eur_sek / 1e6:.2f} MSEK")
-    print(f"EAM netto (sparad kostnad − betalt): {rad['EAM_netto_EUR'] * eur_sek / 1e6:.2f} MSEK"
-          f"  (utan |pris| > 1000: {rad['EAM_netto_exkl_extrempriser_EUR'] * eur_sek / 1e6:.2f} MSEK)")
-    print(f"CM-intäkt: {rad['CM_intakt_EUR'] * eur_sek / 1e6:.2f} MSEK"
-          f" ({rad['CM_timmar']:,} timmar, medel {rad['CM_medelpris_EUR_MW_h']} EUR/MW/h)")
-    print(f"TOTALT: {rad['totalt_MSEK']:.2f} MSEK"
-          f"  (utan extrempriser: {rad['totalt_exkl_extrempriser_EUR'] * eur_sek / 1e6:.2f} MSEK)")
+    print(f"Bränslekostnad: {rad['sparad_branslekostnad_EUR'] / 1e6:.2f} M€")
+    print(f"Avfallsavgift: {rad['sparad_avfallsavgift_EUR'] / 1e6:.2f} M€")
+    print(f"Rörlig drift: {rad['sparad_rorlig_drift_EUR'] / 1e6:.2f} M€")
+    print("\nMARKNAD (M€)")
+    print(f"CM ned: {rad['CM_intakt_EUR'] / 1e6:.2f}   EAM ned netto: {rad['EAM_netto_EUR'] / 1e6:.2f}"
+          f" (utan |pris| > 1000: {rad['EAM_netto_exkl_extrempriser_EUR'] / 1e6:.2f})")
+    print(f"Day-ahead sparat: {rad['DA_sparat_EUR'] / 1e6:.2f}   EAM upp netto: {rad['EAM_upp_netto_EUR'] / 1e6:.2f}")
+    print(f"TOTALT: {rad['totalt_MEUR']:.2f} M€"
+          f"  (utan extrempriser: {rad['totalt_exkl_extrempriser_EUR'] / 1e6:.2f} M€)")
+    print(f"Möjligt extra med CM upp (känd spot, övre gräns): {rad['CM_upp_ovre_grans_EUR'] / 1e6:.2f} M€")
 
-# Alla scenarier i en tabell (MSEK)
+# Alla scenarier i en tabell (M€)
 df_c_tabell = df_c_resultat.assign(
-    EAM_MSEK=lambda d: d["EAM_netto_EUR"] * d["EUR_SEK"] / 1e6,
-    EAM_exkl_MSEK=lambda d: d["EAM_netto_exkl_extrempriser_EUR"] * d["EUR_SEK"] / 1e6,
-    CM_MSEK=lambda d: d["CM_intakt_EUR"] * d["EUR_SEK"] / 1e6,
     GWh=lambda d: d["aktiverad_MWh_el"] / 1e3,
-)[["rampfall", "V_MW", "EAM_bud", "CM", "ar", "GWh", "sparat_natururan_ton",
-   "EAM_MSEK", "EAM_exkl_MSEK", "CM_MSEK", "totalt_MSEK"]]
+    EAM_ned=lambda d: d["EAM_netto_EUR"] / 1e6,
+    CM_ned=lambda d: d["CM_intakt_EUR"] / 1e6,
+    DA=lambda d: d["DA_sparat_EUR"] / 1e6,
+    EAM_upp=lambda d: d["EAM_upp_netto_EUR"] / 1e6,
+)[["rampfall", "V_MW", "dagfore", "ar", "GWh", "sparat_natururan_ton",
+   "EAM_ned", "CM_ned", "DA", "EAM_upp", "totalt_MEUR"]]
 
 print("\n" + "=" * 95)
-print("SCENARIO C – ALLA KÄNSLIGHETSFALL (MSEK)")
+print("SCENARIO C – ALLA FALL (M€)")
 print("=" * 95)
 print(df_c_tabell.to_string(index=False, float_format=lambda v: f"{v:.2f}"))
