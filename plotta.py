@@ -381,36 +381,36 @@ def fig_klarering_exempel(u, per):
 
 # ================================================================ resultat
 def fig_resultat_ar(res):
-    fall = [("bas", "B", "Base: 59 MW, bid = B"), ("bas", "0", "Base, bid = 0"),
-            ("iaea", "B", "IAEA ramp: 240 MW, bid = B"), ("iaea", "0", "IAEA, bid = 0")]
+    fall = [("bas", "B", "Base: observed ramp, 59 MW"), ("iaea", "B", "IAEA ramp: 24 MW/min, 240 MW")]
+    farg = [MORKBLA, LILA]
     ar = sorted({r["ar"] for r in res})
     fig, ax = plt.subplots(figsize=(13, 6.3))
-    w = 0.2
+    w = 0.34
     for i, (rf, bud, namn) in enumerate(fall):
         rr = {r["ar"]: r for r in res if r["rampfall"] == rf and r["EAM_bud"] == bud and r["CM"] == "ja"}
-        x = np.arange(len(ar)) + (i - 1.5) * w
+        x = np.arange(len(ar)) + (i - 0.5) * w
         k = np.array([rr[a]["EUR_SEK"] for a in ar]) / 1e6
         cm = np.array([rr[a]["CM_intakt_EUR"] for a in ar]) * k
         ex = np.array([rr[a]["EAM_netto_exkl_extrempriser_EUR"] for a in ar]) * k
         alla = np.array([rr[a]["EAM_netto_EUR"] for a in ar]) * k
-        c = [MORKBLA, BLA, LILA, "#a99bf0"][i]
-        ax.bar(x, cm, w * 0.92, color=c, label=f"{namn} – CM" if i == 0 else None)
+        c = farg[i]
+        ax.bar(x, cm, w * 0.92, color=c)
         ax.bar(x, ex, w * 0.92, bottom=cm, color=c, alpha=0.55)
         ax.bar(x, alla - ex, w * 0.92, bottom=cm + ex, color="white", edgecolor=c, hatch="///", lw=0.8)
         for xi, tot in zip(x, cm + alla):
-            ax.annotate(f"{tot:.0f}", (xi, tot), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9)
+            ax.annotate(f"{tot:.0f}", (xi, tot), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=11)
     ax.set_xticks(np.arange(len(ar)), [f"{a}" + (" (to Nov)" if a == ar[-1] else "") for a in ar])
     ax.set_ylabel("MSEK per year")
-    ax.set_title("Scenario C: value of mFRR down-regulation for Forsmark 3", loc="left", pad=12)
+    ax.set_title("Value of mFRR down-regulation for Forsmark 3, EAM bid = B", loc="left", pad=12)
     from matplotlib.patches import Patch
-    h = [Patch(color=c, label=n) for c, (_, _, n) in zip([MORKBLA, BLA, LILA, "#a99bf0"], fall)]
+    h = [Patch(color=c, label=n) for c, (_, _, n) in zip(farg, fall)]
     h += [Patch(color=GRA, label="solid: CM revenue"), Patch(color=GRA, alpha=0.55, label="light: EAM net"),
           Patch(facecolor="white", edgecolor=GRA, hatch="///", label="hatched: EAM from |price| > 1000")]
     ax.legend(handles=h, loc="upper left", fontsize=10, ncol=2)
-    ax.set_ylim(0, ax.get_ylim()[1] * 1.25)
-    notis(fig, "EAM net = saved variable cost B (fuel, waste fee, variable O&M; Leo's cost assumptions) minus the down price "
-               "paid. CM bid 0.1 EUR/MW/h. Extreme prices (−10 000 and −4 750 EUR/MWh in 2025) may be adjusted ex post by SvK. "
-               "The IAEA case takes more than half of SE3's own CM down market – only possible through zone coupling.", 150)
+    ax.set_ylim(0, ax.get_ylim()[1] * 1.2)
+    notis(fig, "EAM net = saved variable cost B (fuel, waste fee, variable O&M) minus the down price paid. CM bid 0.1 EUR/MW/h. "
+               "Extreme prices (−10 000 and −4 750 EUR/MWh in 2025) may be adjusted ex post by SvK. IAEA case: assumed 2 % of "
+               "rated power per minute down to 80 %, cf. IAEA (2018) NP-T-3.23; it takes over half of SE3's own CM down market.", 150)
     fig.tight_layout(rect=(0, 0.09, 1, 1))
     spara(fig, "results_annual_scenarios.png", UT_RES)
 
@@ -627,7 +627,7 @@ def fig_bransle(per, kost):
     h1, l1 = a1.get_legend_handles_labels(); h2, l2 = a2.get_legend_handles_labels()
     a1.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=11)
     notis(fig, "Thermal energy saved = electric energy / η(t); 50 GWd/tU burnup → 1200 MWh_th per kg enriched U; "
-               "9.4 kg natural U and 7.9 SWU per kg. Saved cost = fuel + waste fee + variable O&M (Leo's assumptions).")
+               "9.4 kg natural U and 7.9 SWU per kg. Saved cost = fuel + waste fee + variable O&M.")
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     spara(fig, "fuel_saved_cumulative.png", UT_RES)
 
