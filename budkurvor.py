@@ -8,6 +8,10 @@ CM (kapacitet):  P = f(Q)          stigande, P = CM-pris ned (EUR/MW/h),
 Energi (RKM/EAM): S − P = g(Q)     stigande, S = spot SE3, P = nedregleringspris (EUR/MWh),
                                    Q = aktiverad nedvolym i priskopplade zoner (MW)
 
+Energi upp (RKM/EAM): P − S = h(Q) stigande, P = uppregleringspris, Q = aktiverad uppvolym
+                                   i priskopplade zoner (MW). Används för F3:s uppbud från
+                                   80 %-nivån inne i day-ahead-blocken.
+
 Energikurvan skattas på spot minus nedpris eftersom nedpriset aldrig överstiger
 spot och mycket av variationen i P bara är spotnivån.
 
@@ -138,6 +142,31 @@ def las_energi(spot=None, start=MODELL_START):
     return ut
 
 
+def las_energi_upp(spot=None, start=MODELL_START):
+    """Perioder med uppreglering i SE3, samma format som las_energi men 'p' = uppris."""
+    spot = spot or las_spot()
+    H = defaultdict(dict)
+    meta = {}
+    with open(os.path.join(CACHE, "mimer_mFRR_energi_2020_2026.csv"), encoding="utf-8") as f:
+        for d in csv.DictReader(f):
+            t = d["time_utc"][:16]
+            if t < start:
+                continue
+            p = d["upp_pris"]
+            H[t][d["elomrade"]] = (float(p) if p != "" else None, float(d["upp_volym_MW"] or 0))
+            meta[t] = (int(d["upplosning_min"]), d["marknad"])
+    ut = []
+    for t, v in sorted(H.items()):
+        if "SN3" not in v or v["SN3"][0] is None or v["SN3"][1] <= 0:
+            continue
+        s = spot(t)
+        if s is None:
+            continue
+        ut.append({"t": t, "min": meta[t][0], "marknad": meta[t][1], "p": v["SN3"][0],
+                   "q": kopplad_volym(v, 0, 1), "s": s})
+    return ut
+
+
 def skatta(rader, y):
     """En Kurva per (kvartal, marknad). y: funktion rad -> värde att anpassa."""
     g = defaultdict(list)
@@ -152,3 +181,7 @@ def cm_kurvor(rader=None):
 
 def energi_kurvor(rader=None):
     return skatta(rader or las_energi(), lambda r: r["s"] - r["p"])
+
+
+def energi_kurvor_upp(rader=None):
+    return skatta(rader or las_energi_upp(), lambda r: r["p"] - r["s"])

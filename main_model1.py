@@ -1177,7 +1177,8 @@ for ar, k in kostnad_c.items():
           f" + avfall {k['avfall_eur_MWh']:.2f} + drift {k['drift_eur_MWh']:.2f} EUR/MWh_el"
           f"  (EUR/SEK {k['eur_sek']:.1f})")
 
-bas_c = df_c_resultat[(df_c_resultat["rampfall"] == "bas") & (df_c_resultat["dagfore"] == "ja")].set_index("ar")
+bas_c = df_c_resultat[(df_c_resultat["rampfall"] == "bas") & (df_c_resultat["dagfore"] == "ja")
+                      & (df_c_resultat["B_fall"] == "bas")].set_index("ar")
 
 for ar, rad in bas_c.iterrows():
     print(f"\nÅR {ar}")
@@ -1210,7 +1211,7 @@ df_c_tabell = df_c_resultat.assign(
     CM_ned=lambda d: d["CM_intakt_EUR"] / 1e6,
     DA=lambda d: d["DA_sparat_EUR"] / 1e6,
     EAM_upp=lambda d: d["EAM_upp_netto_EUR"] / 1e6,
-)[["rampfall", "V_MW", "dagfore", "ar", "GWh", "sparat_natururan_ton",
+)[["rampfall", "V_MW", "B_fall", "ar", "GWh", "sparat_natururan_ton",
    "EAM_ned", "CM_ned", "DA", "EAM_upp", "totalt_MEUR"]]
 
 print("\n" + "=" * 95)

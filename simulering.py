@@ -23,9 +23,14 @@ Day-ahead (ingår i basfallet):
   block med minst DA_MIN_TIMMAR = 2 timmar i rad räknas, eftersom ned- och uppramp
   (240 MW / 7.0 resp. 5.9 MW/min ≈ 34 + 41 min) inte ryms i en timme. Ramperna
   ligger inne i blocket och deras trianglar dras av från minskningen.
-  Från den lägre nivån kan F3 sälja EAM upp (samma rampvolym V) när uppriset > B och
-  tjänar då (upppris − B). På de timmarna finns inget utrymme för nedreglering, och
-  ingen CM ned budas (förenkling: CM handlas före day-ahead). CM upp ingår inte;
+  Från den lägre nivån kan F3 sälja EAM upp (samma rampvolym V) vid B och tjänar då
+  (upppris − B). Uppbudet klareras mot skattade uppbudkurvor per kvartal (P − S mot
+  kopplad uppvolym), så F3 tränger undan dyrare uppbud och sänker uppriset. Inget uppbud
+  i blockets första och sista timme, där F3 rampar.
+  F3 budar också mFRR ned (CM och EAM) från 80 %-nivån, ned mot p_th_min = 60 %
+  termiskt (Elforsk: lastföljning ned till 60 %). Det krävs ändå om CM-intäkten tas,
+  eftersom kapaciteten ska finnas oavsett day-ahead-utfallet. I blockets ramptimmar budas
+  ingen mFRR (F3 rampar redan). CM upp ingår inte;
   dess övre gräns (känd spot) redovisas separat som möjlig extra intäkt.
 
 Valuta: alla belopp i EUR. SEK-kostnader räknas om med fast kurs EUR_SEK = 11.
@@ -93,14 +98,18 @@ EUR_SEK = 11.0              # fast växelkurs för all omräkning SEK -> EUR
 DA_P_TH_MIN = 0.80          # day-ahead: lägsta termiska effekt när spot < B
 DA_MIN_TIMMAR = 2           # day-ahead: minst så många timmar i rad med timmedel-spot < B
 
+# Ramphastigheten för mFRR bestämmer budvolymen V = min(ned, upp) × 10 min (CM, EAM ned och EAM upp).
+# Day-ahead-blockens ramper använder alltid F3:s observerade 7.0/5.9 MW/min.
 RAMPFALL = {
-    "bas":  {"namn": "observed F3 ramp 7.0/5.9 MW/min, min 80 % thermal", "ned": 7.0, "upp": 5.9, "p_th_min": 0.80},
-    "iaea": {"namn": "IAEA 2 %/min (24 MW/min), min 80 % thermal",        "ned": 24.0, "upp": 24.0, "p_th_min": 0.80},
+    "bas":  {"namn": "observed F3 ramp 7.0/5.9 MW/min, mFRR floor 60 % thermal", "ned": 7.0, "upp": 5.9, "p_th_min": 0.60},
+    "lang": {"namn": "slow ramp 2 MW/min (20 MW), mFRR floor 60 % thermal",       "ned": 2.0, "upp": 2.0, "p_th_min": 0.60},
+    "iaea": {"namn": "IAEA 2 %/min (24 MW/min), mFRR floor 60 % thermal",        "ned": 24.0, "upp": 24.0, "p_th_min": 0.60},
 }
 BUDSTRATEGI = ("B",)        # EAM-budpris: vår rörliga kostnad B
 MED_CM = (True,)
-DAGFORE = (True, False)     # med/utan day-ahead-bud vid B
+DAGFORE = (True,)           # day-ahead-bud vid B (basfallet)
 BASFALL = ("bas", "B", True, True)
+B_KANSLIGHET = (8.0, 25.0)  # känslighet: fast rörlig kostnad B (EUR/MWh_el) i stället för Leos kostnader
 
 # Leos kostnadsantaganden (main_model1.py, cell 1). Cell 6 i main_model1.py skickar in
 # Leos levande värden via kostnad_fran_leo(), så ändrar Leo något följer Scenario C med.
@@ -158,7 +167,9 @@ def standardkostnad():
 
 
 def B_eur(k, eta):
-    """Rörlig kostnad per elektrisk MWh (EUR) vid verkningsgrad eta."""
+    """Rörlig kostnad per elektrisk MWh (EUR) vid verkningsgrad eta (k['B_fast'] = fast värde, känslighet)."""
+    if "B_fast" in k:
+        return k["B_fast"]
     return k["bransle_eur_per_MWh_th"] / eta + k["avfall_eur_MWh"] + k["drift_eur_MWh"]
 
 
@@ -260,14 +271,14 @@ class Underlag:
         self.cm = [r for r in bk.las_cm() if START <= r["t"] <= self.slut]
         self.en = [r for r in bk.las_energi() if START <= r["t"] <= self.slut]
         self.K_cm, self.K_en = bk.cm_kurvor(), bk.energi_kurvor()
+        self.K_upp = bk.energi_kurvor_upp()
+        self.en_upp = defaultdict(list)                  # {'YYYY-MM-DD HH': [uppregleringsperioder]}
+        for r in bk.las_energi_upp():
+            if START <= r["t"] <= self.slut:
+                self.en_upp[r["t"][:13]].append(r)
         self.timmar = sorted(h for h in self.f3 if START <= h <= self.slut)
         self.spot = bk.las_spot()
-        self.upp, self.cm_upp = defaultdict(list), {}
-        with open(os.path.join(CACHE, "mimer_mFRR_energi_2020_2026.csv"), encoding="utf-8") as f:
-            for d in csv.DictReader(f):
-                if d["elomrade"] == "SN3" and d["time_utc"][:10] >= START and d["upp_pris"] \
-                        and float(d["upp_volym_MW"] or 0) > 0:
-                    self.upp[d["time_utc"][:13]].append((int(d["upplosning_min"]) / 60, float(d["upp_pris"])))
+        self.cm_upp = {}
         with open(os.path.join(CACHE, "mimer_mFRR_CM.csv"), encoding="utf-8") as f:
             for d in csv.DictReader(f):
                 if d["Elområde"] == "SN3" and d["mFRR Upp Pris (EUR/MW)"]:
@@ -277,9 +288,10 @@ class Underlag:
         h = t[:13] + ":00"
         return h, dt.datetime.strptime(h, "%Y-%m-%d %H:%M")
 
-    def budvolym(self, h, tt, V, p_th_min, red=None):
-        """MW vi kan buda den timmen (0 om inte tillgänglig). red = day-ahead-minskning per timme."""
-        if not self.karens.get(h, False):
+    def budvolym(self, h, tt, V, p_th_min, red=None, ramp=()):
+        """MW vi kan buda den timmen (0 om inte tillgänglig). red = day-ahead-minskning per timme,
+        ramp = blockets ramptimmar (ingen mFRR där)."""
+        if not self.karens.get(h, False) or h in ramp:
             return 0.0
         p = self.f3.get(h, 0.0) - (red or {}).get(h, 0.0)
         v = min(V, p - self.eta(tt) * p_th_min * P_TH_NOM)
@@ -334,11 +346,22 @@ def dagfore(u, kost, V):
                 e -= r * (r / upp_r / 60) / 2             # uppramp i sista timmen
             red[h] = r
             vu = min(V, r)
-            upp = [(d, p) for d, p in u.upp.get(h[:13], []) if p > B]
+            ramptimme = i == 0 or i == len(b) - 1
+            up, u_mwh, u_eur, u_n = [], 0.0, 0.0, 0
+            for q in ([] if ramptimme else u.en_upp.get(h[:13], [])):
+                K = u.K_upp[(bk.kvartal(q["t"]), q["marknad"])]
+                a, y_ny = klarering(K, q["q"], q["p"] - q["s"], B - q["s"], vu)
+                p_ny = q["s"] + y_ny
+                up.append({"t": q["t"], "min": q["min"], "p_hist": q["p"], "p_ny": p_ny, "akt_MW": a})
+                if a > 0:
+                    u_mwh += a * q["min"] / 60
+                    u_eur += a * q["min"] / 60 * (p_ny - B)
+                    u_n += 1
             rader.append({"t": h, "spot": s, "B": B, "eta": eta, "red_MW": r, "MWh_el": e,
                           "spar_EUR": e * (B - s), "block_h": len(b),
-                          "upp_MWh": sum(vu * d for d, _ in upp), "upp_EUR": sum(vu * d * (p - B) for d, p in upp),
-                          "upp_kvartar": len(upp), "cm_upp_EUR": vu * u.cm_upp.get(h[:13], 0.0)})
+                          "upp_MWh": u_mwh, "upp_EUR": u_eur, "upp_kvartar": u_n, "upp_perioder": up,
+                          "ramptimme": ramptimme,
+                          "cm_upp_EUR": 0.0 if ramptimme else vu * u.cm_upp.get(h[:13], 0.0)})
     return red, rader
 
 
@@ -347,12 +370,12 @@ def simulera(u, kost, ramp="bas", bud="B", med_cm=True, da=True):
     resp. timme med day-ahead-minskning."""
     rf = RAMPFALL[ramp]
     V = min(rf["ned"], rf["upp"]) * RAMP_MIN
-    V_bas = min(RAMPFALL["bas"]["ned"], RAMPFALL["bas"]["upp"]) * RAMP_MIN
-    red, dar = dagfore(u, kost, V_bas) if da else ({}, [])
+    red, dar = dagfore(u, kost, V) if da else ({}, [])
+    ramp = {r["t"] for r in dar if r["ramptimme"]}
     perioder, cmt = [], []
     for r in u.en:
         h, tt = u.timme(r["t"])
-        v = u.budvolym(h, tt, V, rf["p_th_min"], red)
+        v = u.budvolym(h, tt, V, rf["p_th_min"], red, ramp)
         eta = u.eta(tt)
         B = B_eur(kost[tt.year], eta)
         s = r["s"]
@@ -366,7 +389,7 @@ def simulera(u, kost, ramp="bas", bud="B", med_cm=True, da=True):
     if med_cm:
         for r in u.cm:
             h, tt = u.timme(r["t"])
-            v = u.budvolym(h, tt, V, rf["p_th_min"], red)
+            v = u.budvolym(h, tt, V, rf["p_th_min"], red, ramp)
             K = u.K_cm[(bk.kvartal(r["t"]), "CM")]
             a, p_ny = klarering(K, r["q"], r["p"], CM_BUDPRIS, v)
             cmt.append({"t": r["t"], "p_hist": r["p"], "p_ny": p_ny, "q": r["q"], "bud_MW": v, "akt_MW": a})
@@ -462,14 +485,17 @@ def kor(kost=None, spara=True, u=None):
     kost = kost or standardkostnad()
     u = u or Underlag()
     resultat, bas = [], None
-    for ramp, bud, med_cm, da in itertools.product(RAMPFALL, BUDSTRATEGI, MED_CM, DAGFORE):
-        per, cmt, dar = simulera(u, kost, ramp, bud, med_cm, da)
+    fall = [(f, "bas", kost) for f in itertools.product(RAMPFALL, BUDSTRATEGI, MED_CM, DAGFORE)]
+    for bf in B_KANSLIGHET:      # känslighet för rörlig kostnad: bara basfallets ramp
+        fall.append((BASFALL, f"{bf:g}", {a: {**k, "B_fast": bf} for a, k in kost.items()}))
+    for (ramp, bud, med_cm, da), b_fall, ko in fall:
+        per, cmt, dar = simulera(u, ko, ramp, bud, med_cm, da)
         rf = RAMPFALL[ramp]
-        for r in sammanfatta(u, kost, per, cmt, dar):
+        for r in sammanfatta(u, ko, per, cmt, dar):
             resultat.append({"rampfall": ramp, "V_MW": min(rf["ned"], rf["upp"]) * RAMP_MIN,
-                             "P_th_min_%": round(100 * rf["p_th_min"]), "EAM_bud": bud,
+                             "P_th_min_%": round(100 * rf["p_th_min"]), "EAM_bud": bud, "B_fall": b_fall,
                              "CM": "ja" if med_cm else "nej", "dagfore": "ja" if da else "nej", **r})
-        if (ramp, bud, med_cm, da) == BASFALL:
+        if (ramp, bud, med_cm, da) == BASFALL and b_fall == "bas":
             bas = (per, cmt, dar)
     if spara:
         skriv_csv("simulering_resultat.csv", resultat)
