@@ -1,45 +1,47 @@
-# Load following med Forsmark 3
+# Load following with Forsmark 3
 
-Kursprojekt i kärnkraftsteknik: Christopher Beckett, Emanuel Briceno och Leo Lindström.
+Nuclear engineering course project by Christopher Beckett, Emanuel Briceno and Leo Lindström.
 
-**Frågan:** hur lönsamt hade det varit för Forsmark 3 (F3) att lastfölja under 2024–2026, dels
-genom att sänka effekten till 80 % när spotpriset är under den rörliga kostnaden B, dels genom
-att erbjuda mFRR (balanstjänst åt Svenska kraftnät)?
+**The question:** how profitable would it have been for Forsmark 3 (F3) to load-follow in
+2024–2026, by lowering its output to 80 % when the spot price is below the variable cost B, and by
+offering mFRR (a balancing service for Svenska kraftnät, the Swedish TSO)?
 
-Presentationen finns i [`Load following with Forsmark 3.pdf`](Load%20following%20with%20Forsmark%203.pdf).
+The presentation is in [`Load following with Forsmark 3.pdf`](Load%20following%20with%20Forsmark%203.pdf).
 
-## Snabbstart
+## Quick start
 
 ```
 pip install -r requirements.txt
-python plotta.py          # kör modellen och ritar alla figurer i presentationen (~5 min)
+python plotta.py          # runs the model and draws every figure in the presentation (~5 min)
 ```
 
-All indata ligger redan i `data/`, så ingen nedladdning eller API-nyckel behövs.
+All input data is already in `data/`, so no download or API key is needed.
 
-## Modellen
+## The model
 
-| Fil | Innehåll |
+The code and its comments are in Swedish; all figures are in English.
+
+| File | Contents |
 |---|---|
-| [`simulering.py`](simulering.py) | Själva modellen. Spelar upp varje kvart 2024–nov 2026 med F3 i marknaden: day-ahead-bud vid B (80 % termiskt när timpriset är under B i minst 2 h), mFRR ned (kapacitet CM och energi EAM, 59 MW, golv 60 % termiskt) och EAM upp från 80 %-nivån. Kostnadsantagandena för B (bränsle, kärnavfallsavgift, rörlig drift) står i `KOSTNADSANTAGANDEN`. Skriver resultaten till `resultat/`. |
-| [`budkurvor.py`](budkurvor.py) | Skattar övriga budgivares budkurvor per kvartal (CM ned, EAM ned och EAM upp) från Svenska kraftnäts data. Används för att räkna ut hur mycket F3:s bud flyttar priset. |
-| [`plotta.py`](plotta.py) | Ritar figurerna. Docstringen listar varje figur och vilken slide den hör till. |
+| [`simulering.py`](simulering.py) | The model itself. Replays every quarter-hour from 2024 to Nov 2026 with F3 in the market: a day-ahead bid at B (80 % thermal power when the hourly price is below B for at least 2 h), mFRR down (capacity market CM and energy activation market EAM, 59 MW, floor 60 % thermal) and EAM up from the 80 % level. The cost assumptions behind B (fuel, nuclear waste fee, variable O&M) are in `KOSTNADSANTAGANDEN`. Writes the results to `resultat/`. |
+| [`budkurvor.py`](budkurvor.py) | Estimates the other bidders' bid curves per quarter (CM down, EAM down and EAM up) from Svenska kraftnät data. Used to work out how much F3's bids move the price. |
+| [`plotta.py`](plotta.py) | Draws the figures. Its docstring lists every figure and the slide it belongs to. |
 
-Basfallets resultat (M€): 6,3 (2024), 13,8 (2025) och 3,3 (2026, t.o.m. november).
+Base case results (M€): 6.3 (2024), 13.8 (2025) and 3.3 (2026, to November).
 
-## Mappar
+## Folders
 
-| Mapp | Innehåll |
+| Folder | Contents |
 |---|---|
-| `data/` | Indata: spotpris SE1–SE4 (ENTSO-E), mFRR CM och EAM (Svenska kraftnät, Mimer), F3:s timeffekt 2018–2026 (ENTSO-E) och F3:s UMM-meddelanden (Nord Pool). |
-| `resultat/` | Modellens utdata som CSV: ett resultat per scenario och år, plus basfallets perioder. |
-| `figurer/` | `bakgrund/` (F3 och elpriset), `modell/` (budkurvor, ramper, verkningsgrad) och `resultat/`. |
-| `analys/` | Fristående analyser bakom presentationen: om F3 redan sänker vid låga priser, vilka svenska reaktorer som gör det, mFRR-marknadens storlek och en enkel xenon-/reaktivitetsmodell. |
-| `nedladdning/` | Skripten som hämtade `data/` från ENTSO-E och Mimer. ENTSO-E kräver en API-nyckel i miljövariabeln `ENTSOE_API_KEY`. |
+| `data/` | Input data: spot prices SE1–SE4 (ENTSO-E), mFRR CM and EAM (Svenska kraftnät, Mimer), F3's hourly output 2018–2026 (ENTSO-E) and F3's UMM messages (Nord Pool). |
+| `resultat/` | Model output as CSV: one result per scenario and year, plus the base case periods. |
+| `figurer/` | `bakgrund/` (background: F3 and the electricity price), `modell/` (model: bid curves, ramps, efficiency) and `resultat/` (results). |
+| `analys/` | Stand-alone analyses behind the presentation: whether F3 already lowers its output at low prices, which Swedish reactors do so, the size of the mFRR market, and a simple xenon/reactivity model. |
+| `nedladdning/` | The scripts that downloaded `data/` from ENTSO-E and Mimer. ENTSO-E needs an API key in the environment variable `ENTSOE_API_KEY`. |
 
-## Viktigaste antagandena
+## Key assumptions
 
-- F3 budar ensam, inte i Vattenfalls portfölj. Övriga budgivare lägger samma bud som historiskt.
-- Ramp 7,0 MW/min ned och 5,9 MW/min upp (observerat för F3 2026), vilket ger 59 MW mFRR på 10 minuter.
-- B ≈ 13,5 €/MWh (2024) och 14,1 €/MWh (2025–2026), 11 SEK/EUR.
-- CM upp redovisas bara som en övre gräns, eftersom den köps innan day-ahead är klar.
+- F3 bids on its own, not in Vattenfall's portfolio. Other bidders place the same bids as they did historically.
+- Ramp 7.0 MW/min down and 5.9 MW/min up (observed for F3 in 2026), which gives 59 MW of mFRR within 10 minutes.
+- B ≈ 13.5 €/MWh (2024) and 14.1 €/MWh (2025–2026), at 11 SEK/EUR.
+- CM up is reported only as an upper bound, since it is bought before the day-ahead market clears.
