@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Simulering (Scenario C): Forsmark 3 som leverantör av mFRR nedreglering i SE3, 2024 – idag.
+Simulering: Forsmark 3 med day-ahead-bud vid rörlig kostnad B och mFRR (ned och upp) i SE3, 2024 – idag.
 
 Historisk återuppspelning. För varje period används de faktiska marknadsutfallen
 (SE3:s nedvolym och nedpris, spot, CM-volym och CM-pris) och vi räknar ut vad som
@@ -12,7 +12,7 @@ Ekonomi per aktiverad MWh (el):
   F3 har redan sålt energin på day-ahead till spot S. Vid nedreglering köper vi
   tillbaka den till nedpriset P och slipper den rörliga kostnaden B:
       vinst = B − P   (S tar ut sig självt)
-  B räknas med Leos kostnadsantaganden (main_model1.py, cell 1): bränsle (uran,
+  B räknas med kostnadsantagandena i KOSTNADSANTAGANDEN nedan: bränsle (uran,
   konvertering, anrikning, tillverkning) per termisk MWh delat med verkningsgraden,
   plus kärnavfallsavgift och rörlig drift per elektrisk MWh.
 
@@ -81,7 +81,7 @@ import numpy as np
 import budkurvor as bk
 
 HAR = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(HAR, "cache")
+CACHE = os.path.join(HAR, "data")
 UT = os.path.join(HAR, "resultat")
 
 # ------------------------------------------------------------ antaganden
@@ -109,12 +109,12 @@ BUDSTRATEGI = ("B",)        # EAM-budpris: vår rörliga kostnad B
 MED_CM = (True,)
 DAGFORE = (True,)           # day-ahead-bud vid B (basfallet)
 BASFALL = ("bas", "B", True, True)
-B_KANSLIGHET = (8.0, 25.0)  # känslighet: fast rörlig kostnad B (EUR/MWh_el) i stället för Leos kostnader
+B_KANSLIGHET = (8.0, 25.0)  # känslighet: fast rörlig kostnad B (EUR/MWh_el) i stället för kostnadsantagandena
 
-# Leos kostnadsantaganden (main_model1.py, cell 1). Cell 6 i main_model1.py skickar in
-# Leos levande värden via kostnad_fran_leo(), så ändrar Leo något följer Scenario C med.
-# 2026 saknas hos Leo -> 2025 års värden används.
-LEO = dict(
+# Kostnadsantaganden per år (USD, SEK). 2026 saknas -> 2025 års värden används.
+# Bränsle: natururan, konvertering, anrikning (SWU) och tillverkning per kg färdigt bränsle;
+# 9,4 kg natururan och 7,9 SWU per kg bränsle, utbränning 50 MWd/kgU.
+KOSTNADSANTAGANDEN = dict(
     usd_sek={2024: 10.5614, 2025: 9.8191},
     uran_usd_kgU={2024: 70.0, 2025: 70.0},
     konvertering_usd_kgU={2024: 67.67, 2025: 69.83},
@@ -127,18 +127,9 @@ LEO = dict(
 
 
 # ------------------------------------------------------------ kostnad
-def eur_sek_fran_leos_prisfil():
-    """Årsmedel av EUR/SEK (kolumnen EXR) i Leos prisfil."""
-    s = defaultdict(list)
-    with open(os.path.join(HAR, "elpriser_SE3_2024_2025.csv"), encoding="utf-8") as f:
-        for d in csv.DictReader(f, delimiter=";"):
-            s[int(d["time_start"][:4])].append(float(d["EXR"].replace(",", ".")))
-    return {a: sum(v) / len(v) for a, v in s.items()}
-
-
-def kostnad_fran_leo(usd_sek, uran_usd_kgU, konvertering_usd_kgU, swu_usd, tillverkning_usd_kgU,
-                     avfall_sek_MWh, drift_usd_MWh, natU_per_kgU, swu_per_kgU, utbranning_GWd_tU,
-                     eur_sek, ar=(2024, 2025, 2026)):
+def kostnad_fran_antaganden(usd_sek, uran_usd_kgU, konvertering_usd_kgU, swu_usd, tillverkning_usd_kgU,
+                              avfall_sek_MWh, drift_usd_MWh, natU_per_kgU, swu_per_kgU, utbranning_GWd_tU,
+                              eur_sek, ar=(2024, 2025, 2026)):
     """Kostnad per år. Värden som saknas för ett år tas från närmast föregående år."""
     def v(d, a):
         return d[a] if a in d else d[max(k for k in d if k <= a)]
@@ -163,7 +154,7 @@ def kostnad_fran_leo(usd_sek, uran_usd_kgU, konvertering_usd_kgU, swu_usd, tillv
 
 
 def standardkostnad():
-    return kostnad_fran_leo(eur_sek={2024: EUR_SEK}, **LEO)
+    return kostnad_fran_antaganden(eur_sek={2024: EUR_SEK}, **KOSTNADSANTAGANDEN)
 
 
 def B_eur(k, eta):

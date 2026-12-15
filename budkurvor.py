@@ -33,7 +33,7 @@ from collections import defaultdict
 import numpy as np
 
 HAR = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(HAR, "cache")
+CACHE = os.path.join(HAR, "data")
 ZON = ("SN1", "SN2", "SN3", "SN4")
 MODELL_START = "2024-01-01"   # simuleringen startar här; tidigare kvartal skattas inte
 

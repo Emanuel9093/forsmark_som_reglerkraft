@@ -7,10 +7,10 @@ API-nyckeln läses från miljövariabeln ENTSOE_API_KEY – skriv den aldrig i k
   PowerShell:  $env:ENTSOE_API_KEY = "din-nyckel"
 
 Körning:
-  python nedladdning_spotpris.py                        # 2023-10-08 – idag
-  python nedladdning_spotpris.py 2025-01-01 2026-12-01
+  python nedladdning/nedladdning_spotpris.py                        # 2023-10-08 – idag
+  python nedladdning/nedladdning_spotpris.py 2025-01-01 2026-12-01
 
-Resultat: cache/entsoe_spotpris_SE1-4.csv
+Resultat: data/entsoe_spotpris_SE1-4.csv
   time_utc, elomrade (SN1–SN4, som i Mimer), upplosning_min, pris_EUR_MWh
 
 Från 2025-10-01 är day-ahead 15-minuters, innan timvis. ENTSO-E kan under
@@ -31,8 +31,8 @@ from concurrent.futures import ThreadPoolExecutor
 ZONER = {"SN1": "10Y1001A1001A44P", "SN2": "10Y1001A1001A45N",
          "SN3": "10Y1001A1001A46L", "SN4": "10Y1001A1001A47J"}
 URL = "https://web-api.tp.entsoe.eu/api"
-HAR = os.path.dirname(os.path.abspath(__file__))
-UT = os.path.join(HAR, "cache", "entsoe_spotpris_SE1-4.csv")
+HAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # repots rot
+UT = os.path.join(HAR, "data", "entsoe_spotpris_SE1-4.csv")
 
 
 def hamta(nyckel, eic, t0, t1):

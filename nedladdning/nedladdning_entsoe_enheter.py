@@ -10,12 +10,12 @@ API-nyckeln läses från miljövariabeln ENTSOE_API_KEY – skriv den aldrig i k
   PowerShell:  $env:ENTSOE_API_KEY = "din-nyckel"
 
 Körning:
-  python nedladdning_entsoe_enheter.py                     # 2025-03-01 – idag
-  python nedladdning_entsoe_enheter.py 2026-01-01 2026-12-01
+  python nedladdning/nedladdning_entsoe_enheter.py                     # 2025-03-01 – idag
+  python nedladdning/nedladdning_entsoe_enheter.py 2026-01-01 2026-12-01
 
 Resultat:
-  cache/entsoe_enheter/SE_<datum>.csv   ett dygn per fil (cache, hämtas inte om)
-  cache/entsoe_produktion_per_enhet_SE.csv
+  data/entsoe_enheter/SE_<datum>.csv   ett dygn per fil (hämtas inte om)
+  data/entsoe_produktion_per_enhet_SE.csv
       time_utc, enhet_eic, enhet_namn, kraftslag, upplosning_min, MW
 
 ENTSO-E tillåter högst ett dygn per anrop för A73 (även med registeredResource),
@@ -43,8 +43,8 @@ KRAFTSLAG = {
     "B18": "Havsvind", "B19": "Landvind", "B20": "Övrigt", "B25": "Energilager",
 }
 URL = "https://web-api.tp.entsoe.eu/api"
-HAR = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(HAR, "cache")
+HAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # repots rot
+CACHE = os.path.join(HAR, "data")
 FALT = ["time_utc", "enhet_eic", "enhet_namn", "kraftslag", "upplosning_min", "MW"]
 
 

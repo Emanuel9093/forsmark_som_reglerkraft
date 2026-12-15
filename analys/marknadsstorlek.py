@@ -3,9 +3,9 @@
 """
 Utforskande analyser (skriver bara ut tabeller; figurer görs i plotta.py).
 
-  python utforskning/analyser.py marknad    hur stora mFRR CM och energimarknaden var 2024 – idag
-  python utforskning/analyser.py upp        missar vi intäkter genom att inte buda uppreglering?
-  python utforskning/analyser.py            båda
+  python analys/marknadsstorlek.py marknad    hur stora mFRR CM och energimarknaden var 2024 – idag
+  python analys/marknadsstorlek.py upp        missar vi intäkter genom att inte buda uppreglering?
+  python analys/marknadsstorlek.py            båda
 
 Marknadsstorlek:
   CM (timvis i Mimer):   sum(volym × pris × 1 h)

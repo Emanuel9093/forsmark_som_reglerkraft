@@ -3,9 +3,9 @@
 """
 Hämtar mFRR-energipriser (gamla reglerkraftmarknaden, timvis) från Mimer
 för 2020-01-01 – 2025-03-04 och slår ihop dem med 15-minuters EAM-data
-(cache/mimer_mFRR_EAM.csv) från 2025-03-05 och framåt.
+(data/mimer_mFRR_EAM.csv) från 2025-03-05 och framåt.
 
-Resultat: cache/mimer_mFRR_energi_2020_2026.csv
+Resultat: data/mimer_mFRR_energi_2020_2026.csv
   time_utc        start av perioden i UTC (ISO 8601)
   period_local    start av perioden i svensk lokaltid
   elomrade        SN1–SN4
@@ -26,8 +26,8 @@ import datetime as dt
 import os
 import urllib.request
 
-HAR = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(HAR, "cache")
+HAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # repots rot
+CACHE = os.path.join(HAR, "data")
 EAM_FIL = os.path.join(CACHE, "mimer_mFRR_EAM.csv")
 UT_FIL = os.path.join(CACHE, "mimer_mFRR_energi_2020_2026.csv")
 

@@ -1,45 +1,36 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Ritar alla våra figurer (text i figurerna på engelska).
+Ritar alla figurer som presentationen använder (text i figurerna på engelska).
 
-  python plotta.py                 alla aktuella figurer
-  python plotta.py marknad modell  bara vissa grupper
-  python plotta.py gamla           ritar om de gamla figurerna i figurer/old_pictures/
+  python plotta.py                     alla figurer
+  python plotta.py bakgrund modell     bara vissa grupper (bakgrund, modell, resultat)
 
-Mappar:
-  figurer/resultat/       resultat från simuleringen (basfallet: mFRR ned 59 MW, bud = B, CM,
-                          plus day-ahead-bud vid B och EAM upp). Alla belopp i EUR (11 SEK/EUR).
-  figurer/analysis/       marknadsanalys och modellens indata/metod
-  figurer/old_pictures/   figurer som ersatts av en bättre figur eller inte längre används
+Grupper och filer (slide i presentationen inom parentes, R = reservbild efter slide 46):
+  bakgrund   bakgrund/f3_output_and_outages_2018_2026.png  F3:s effekt och UMM (5, R)
+             bakgrund/se3_price_and_forsmark3_2024_2026.png spotpris och F3:s effekt (8)
+  modell     modell/model_bid_curves_cm_down_SE3.png        budkurvor CM ned per kvartal (R)
+             modell/model_bid_curves_energy_down_SE3.png    budkurvor EAM ned per kvartal (R)
+             modell/model_bid_curves_energy_up_SE3.png      budkurvor EAM upp per kvartal
+             modell/clearing_example_plateau.png            hur vårt bud klareras (R)
+             modell/f3_observed_ramp_rates_2026.png         observerade ramper 2026, ger 7,0/5,9 MW/min (R)
+             modell/f3_observed_ramp_rates_2024.png         observerade ramper 2024 (prisdrivna)
+             modell/f3_efficiency_seasonal.png              verkningsgrad η(t) över året (R)
+  resultat   resultat/zoom_day_spot_only.png                3 april 2025, bara spotföljning (24)
+             resultat/zoom_day_most_activations.png         samma dygn med mFRR ned (25)
+             resultat/zoom_day_all_three.png                16 sep 2025: spot, mFRR ned och EAM upp (26)
+             resultat/results_annual_base.png               värde per år, basfallet (28)
+             resultat/results_sensitivity.png               känslighet för ramp och B (29)
+             resultat/fuel_saved_cumulative.png             sparat natururan och kostnad (30)
+             resultat/results_annual_mfrr_only_vs_base.png  basfallet mot bara mFRR (R)
+             resultat/results_monthly_base.png              basfallet per månad (R)
+             resultat/prices_with_and_without_F3.png        CM- och nedpris med och utan F3
 
-Grupper och filer:
-  marknad      analysis/cm_down_bid_curves_over_time_SE3.png CM-budkurva per kvartal (variation över tid)
-               analysis/eam_down_bid_curve_SE3.png        EAM-pris ned mot volym per halvår (variation över tid)
-               analysis/eam_up_spread_vs_spot_SE3.png     upppris − spot per spotnivå
-               analysis/se3_price_and_forsmark3_2024_2026.png
-  modell       analysis/model_bid_curves_cm_down_SE3.png  kompletta kvartalskurvor (modellens indata)
-               analysis/model_bid_curves_energy_down_SE3.png
-               analysis/f3_efficiency_seasonal.png        verkningsgrad η(t) och termisk effekt
-               analysis/clearing_example_plateau.png      hur vårt bud läggs in som en platå
-               analysis/f3_observed_ramp_rates_2026.png   observerade ramphastigheter (varför 5,9 MW/min)
-  resultat     resultat/results_annual_base.png      intäkter per år och scenario
-               resultat/results_monthly_base.png          basfallet per månad
-               resultat/prices_with_and_without_F3.png    CM- och nedpris med/utan oss + aktiveringar
-               resultat/activation_price_histogram.png    vilket nedpris vi betalar
-               resultat/zoom_day_most_activations.png     ett dygn med många aktiveringar, med ramper
-               resultat/zoom_day_all_three.png           dygn med day-ahead-block, mFRR ned och EAM upp
-               resultat/zoom_day_spot_only.png            samma dygn, bara spot och day-ahead-plan
-               resultat/fuel_saved_cumulative.png         sparat uran och sparad kostnad
-  gamla        old_pictures/spot_minus_eam_down_SE3.png   (samma information som eam_down_bid_curve)
-               old_pictures/cm_down_bid_curve_SE3.png     (CM-moln; ritas av "marknad", ersatt av kvartalskurvorna)
-               old_pictures/cm_*.png                      utforskning inför valet av budkurva
-
+Alla belopp i EUR (11 SEK/EUR). Figurerna i figurer/bakgrund/ från analys/ ritas av skripten där.
 Volym = summan över alla elområden som har samma pris som SE3 den perioden.
 """
 import datetime as dt
 import os
-import random
 import sys
 import textwrap
 from collections import defaultdict
@@ -56,12 +47,10 @@ import simulering as sim
 HAR = os.path.dirname(os.path.abspath(__file__))
 UT = os.path.join(HAR, "figurer")
 UT_RES = os.path.join(UT, "resultat")
-UT_ANA = os.path.join(UT, "analysis")
-UT_OLD = os.path.join(UT, "old_pictures")
+UT_MOD = os.path.join(UT, "modell")
+UT_BAK = os.path.join(UT, "bakgrund")
 
 BLA, MORKBLA, ORANGE, GRON, LILA, ROD, GRA = "#2a78d6", "#0c447c", "#eb6834", "#1baf7a", "#6250d6", "#e34948", "#888780"
-FARG = {"2024": BLA, "2025 H1": ORANGE, "2025 H2": GRON, "2026": LILA}
-MARK = {"2024": "o", "2025 H1": "^", "2025 H2": "s", "2026": "D"}
 
 plt.rcParams.update({
     "font.size": 13, "axes.titlesize": 16, "axes.labelsize": 13,
@@ -73,7 +62,7 @@ plt.rcParams.update({
 
 
 # ================================================================ hjälp
-def spara(fig, fil, mapp=UT_ANA):
+def spara(fig, fil, mapp=UT_MOD):
     os.makedirs(mapp, exist_ok=True)
     fig.savefig(os.path.join(mapp, fil))
     plt.close(fig)
@@ -89,152 +78,12 @@ def tid(t):
     return dt.datetime.strptime(t[:16], "%Y-%m-%d %H:%M")
 
 
-def period(t):
-    y, m = int(t[:4]), int(t[5:7])
-    if y <= 2024:
-        return "2024"
-    if y == 2025:
-        return "2025 H1" if m <= 6 else "2025 H2"
-    return "2026"
-
-
-def medianer(rader, bredd, minst):
-    fack = defaultdict(list)
-    for q, y in rader:
-        fack[int(q // bredd) * bredd + bredd / 2].append(y)
-    ut = []
-    for k in sorted(fack):
-        v = np.sort(fack[k])
-        if len(v) >= minst:
-            ut.append((k, float(np.median(v)), v[int(len(v) * .25)], v[int(len(v) * .75)]))
-    return ut
-
-
 def B_typ():
     k = sim.standardkostnad()[2025]
     return sim.B_eur(k, 0.36)
 
 
-# ================================================================ marknad
-def rita_budmoln(per_period, titel, ylabel, xlabel, fil, logy=False, ylim=None, xlim=None,
-                 bredd=25, text="", reflinjer=(), mapp=UT_ANA):
-    fig, ax = plt.subplots(figsize=(11, 6.2))
-    for P, rader in per_period.items():
-        if not rader:
-            continue
-        c = FARG[P]
-        prov = rader[::max(1, len(rader) // 1500)]
-        ax.scatter([r[0] for r in prov], [r[1] for r in prov], s=7, color=c, alpha=0.13,
-                   marker=MARK[P], linewidths=0, zorder=1)
-        m = []
-        for r in medianer(rader, bredd, 20):
-            if m and r[0] - m[-1][0] > bredd:      # bryt linjen över tomma volymintervall
-                m.append((m[-1][0] + bredd / 2, np.nan, np.nan, np.nan))
-            m.append(r)
-        x = [r[0] for r in m]
-        ax.fill_between(x, [r[2] for r in m], [r[3] for r in m], color=c, alpha=0.12, linewidth=0, zorder=2)
-        ax.plot(x, [r[1] for r in m], color=c, lw=2.4, marker=MARK[P], ms=5, zorder=3,
-                label=f"{P}  (n = {len(rader):,})".replace(",", " "))
-    for y, txt in reflinjer:
-        ax.axhline(y, color=GRA, lw=1.2, ls=(0, (2, 3)), zorder=0)
-        if txt:
-            ax.annotate(txt, xy=(1, y), xycoords=("axes fraction", "data"), xytext=(-4, 4),
-                        textcoords="offset points", ha="right", va="bottom", fontsize=11, color="#52514e")
-    if logy:
-        ax.set_yscale("log")
-        ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
-    if ylim:
-        ax.set_ylim(*ylim)
-    if xlim:
-        ax.set_xlim(*xlim)
-    ax.set_title(titel, loc="left", pad=12)
-    ax.set_xlabel(xlabel)
-    ax.set_ylabel(ylabel)
-    ax.legend(loc="upper left" if not logy else "lower right", fontsize=12)
-    if text:
-        notis(fig, text, 135)
-    fig.tight_layout(rect=(0, 0.08 if text else 0, 1, 1))
-    spara(fig, fil, mapp)
-
-
-def fig_budmoln():
-    cm = defaultdict(list)
-    for r in bk.las_cm():
-        if r["q"] > 0 and r["p"] > 0:
-            cm[period(r["t"])].append((r["q"], r["p"]))
-    rita_budmoln({P: cm[P] for P in FARG}, "mFRR capacity market (CM), down-regulation – SE3",
-                 "Capacity price (EUR/MW/h, log scale)", "Procured down capacity in price-coupled zones (MW)",
-                 "cm_down_bid_curve_SE3.png", logy=True, ylim=(0.2, 200), xlim=(0, 900), mapp=UT_OLD,
-                 text="Hourly results Jan 2024 – Nov 2026. Line: median per 25 MW bin, band: 25–75 %. "
-                      "Volume = sum over all zones with the same down price as SE3. Source: Svenska kraftnät Mimer.")
-    en = [r for r in bk.las_energi(start="2025-03-05")]
-    pp = defaultdict(list)
-    for r in en:
-        pp[period(r["t"])].append((r["q"], r["p"]))
-    B = B_typ()
-    rita_budmoln({P: pp[P] for P in FARG if P != "2024"},
-                 "mFRR energy activation market (EAM), down-regulation – SE3",
-                 "Marginal down price (EUR/MWh)", "Activated down volume in price-coupled zones (MW)",
-                 "eam_down_bid_curve_SE3.png", ylim=(-100, 150), xlim=(0, 900),
-                 reflinjer=((0, ""), (B, f"Forsmark variable cost B ≈ {B:.0f} EUR/MWh")),
-                 text="15-min periods with down activation in SE3, Mar 2025 – Nov 2026. Line: median per 25 MW bin, "
-                      "band: 25–75 %. Y-axis clipped. Source: Svenska kraftnät Mimer.")
-
-
-def fig_cm_over_tid():
-    """CM-budkurvan per kvartal (samma kurvor som modellen använder) – visar hur den skiftar över tid."""
-    kurvor = bk.cm_kurvor(bk.las_cm())
-    nycklar = sorted(kurvor)
-    fig, a = plt.subplots(figsize=(11, 6.2))
-    cmap = plt.get_cmap("viridis")
-    for i, k in enumerate(nycklar):
-        K = kurvor[k]
-        x = np.linspace(K.qmin, K.qmax, 400)
-        a.plot(x, np.maximum(K(x), 0.3), color=cmap(i / max(len(nycklar) - 1, 1)), lw=2,
-               label=k[0] + ("" if k[1] == "CM" else f" ({k[1]})"))
-    a.set_yscale("log"); a.set_ylim(0.3, 100); a.set_xlim(0, 1100)
-    a.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
-    a.set_xlabel("Procured down capacity in price-coupled zones (MW)")
-    a.set_ylabel("CM down price SE3 (EUR/MW/h, log scale)")
-    a.set_title("mFRR CM down, SE3 – bid curve per quarter shifts over time", loc="left")
-    a.legend(ncol=2, fontsize=9, loc="lower right", title="dark = early, yellow = recent", title_fontsize=9)
-    notis(fig, "Monotone fit per quarter on hourly results, shown over the observed volume range (the model input). "
-               "Jan 2024 – Nov 2026. Volume = sum over all zones with the same down price as SE3. Source: Svenska kraftnät Mimer.")
-    fig.tight_layout(rect=(0, 0.05, 1, 1))
-    spara(fig, "cm_down_bid_curves_over_time_SE3.png")
-
-
-def fig_upp_spread():
-    import csv
-    spot = bk.las_spot()
-    fack = defaultdict(list)
-    with open(os.path.join(bk.CACHE, "mimer_mFRR_energi_2020_2026.csv"), encoding="utf-8") as f:
-        for d in csv.DictReader(f):
-            t = d["time_utc"][:16]
-            if d["elomrade"] == "SN3" and t >= "2024-01-01" and float(d["upp_volym_MW"] or 0) > 0 and d["upp_pris"]:
-                s = spot(t)
-                if s is not None:
-                    fack[min(max(int(s // 25), -1), 6)].append(float(d["upp_pris"]) - s)
-    k = sorted(fack)
-    etik = ["< 0" if i < 0 else ("150+" if i == 6 else f"{25 * i}–{25 * i + 25}") for i in k]
-    fig, ax = plt.subplots(figsize=(11, 6))
-    bp = ax.boxplot([fack[i] for i in k], tick_labels=etik, showfliers=False, whis=(10, 90), patch_artist=True,
-                    medianprops={"color": MORKBLA, "lw": 2})
-    for b in bp["boxes"]:
-        b.set(facecolor="#cfe0f6", edgecolor=BLA)
-    for i, kk in enumerate(k, 1):
-        ax.annotate(f"n={len(fack[kk])}", (i, 0), xytext=(0, -2), textcoords="offset points",
-                    ha="center", va="top", fontsize=9, color=GRA)
-    ax.set_xlabel("SE3 day-ahead price (EUR/MWh)")
-    ax.set_ylabel("Up-regulation price − spot (EUR/MWh)")
-    ax.set_title("mFRR up-regulation premium in SE3 grows with the spot price", loc="left", pad=12)
-    notis(fig, "Periods with up-regulation in SE3, Jan 2024 – Nov 2026 (RKM hourly, EAM 15-min). Box: 25–75 %, "
-               "whiskers: 10–90 %, line: median. To bid up, F3 must run below maximum and give up spot − B on the "
-               "held-back MW – most costly exactly when up-regulation pays most.", 140)
-    fig.tight_layout(rect=(0, 0.09, 1, 1))
-    spara(fig, "eam_up_spread_vs_spot_SE3.png")
-
-
+# ================================================================ bakgrund
 def fig_pris_och_f3(u):
     spot = bk.las_spot()
     start = dt.datetime(2024, 1, 1)
@@ -268,7 +117,35 @@ def fig_pris_och_f3(u):
     notis(fig, f"Hourly values (15-min data averaged to hours), Jan 2024 – {slut:%d %b %Y}. Prices above 300 EUR/MWh "
                "clipped. Sources: ENTSO-E Transparency (day-ahead SE3, actual generation per unit).")
     fig.subplots_adjust(left=0.075, right=0.985, top=0.92, bottom=0.15, hspace=0.12)
-    spara(fig, "se3_price_and_forsmark3_2024_2026.png")
+    spara(fig, "se3_price_and_forsmark3_2024_2026.png", UT_BAK)
+
+
+def fig_f3_drift(u):
+    """F3:s dygnsmedeleffekt 2018 – idag med UMM-anmäld otillgänglighet (höjd = otillgänglig MW)."""
+    import pandas as pd
+    p = pd.Series(u.f3, dtype=float)
+    p.index = pd.to_datetime(p.index, utc=True)
+    dag = p.resample("1D").mean()
+    ev = pd.read_csv(os.path.join(sim.CACHE, "forsmark3_handelser.csv"))
+    ev["start"] = pd.to_datetime(ev.start, utc=True)
+    ev["stop"] = pd.to_datetime(ev.stop, utc=True)
+    ev = ev[(ev.stop > dag.index[0]) & (ev.start < dag.index[-1])]
+    fig, ax = plt.subplots(figsize=(15, 5))
+    farg = {"Planerad": BLA, "Oplanerad": ROD}
+    for r in ev.itertuples():
+        ax.axvspan(max(r.start, dag.index[0]), min(r.stop, dag.index[-1]), ymin=0, ymax=min(r.otillg_MW / 1300, 1),
+                   color=farg.get(r.typ, GRA), alpha=0.25, lw=0)
+    ax.plot(dag.index, dag.values, color="k", lw=0.7, label="Daily mean output (ENTSO-E)")
+    for typ, namn in (("Planerad", "Planned"), ("Oplanerad", "Unplanned")):
+        ax.fill_between([], [], color=farg[typ], alpha=0.3, label=f"{namn} unavailability (UMM), height = MW")
+    ax.set_ylim(0, 1300)
+    ax.set_xlim(dag.index[0], dag.index[-1])
+    ax.set_ylabel("MW")
+    ax.set_title("Forsmark 3: daily mean output and reported unavailabilities", loc="left", pad=12)
+    ax.legend(loc="lower left", fontsize=10, frameon=True, facecolor="white", framealpha=0.95, edgecolor="none")
+    notis(fig, "Sources: ENTSO-E Transparency (actual generation per unit) and Nord Pool UMM.")
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    spara(fig, "f3_output_and_outages_2018_2026.png", UT_BAK)
 
 
 # ================================================================ modell
@@ -577,28 +454,6 @@ def fig_priser_med_utan(per, cmt):
                "and raises the down price (we replace the lowest bids). Price impact from the quarterly bid curves.")
     fig.tight_layout(rect=(0, 0.04, 1, 1))
     spara(fig, "prices_with_and_without_F3.png", UT_RES)
-
-
-def fig_aktiveringspris(per):
-    a = [p for p in per if p["akt_MW"] > 0]
-    pris = np.array([p["p_ny"] for p in a]); e = np.array([p["MWh_el"] for p in a])
-    B = np.average([p["B"] for p in a], weights=e)
-    fig, ax = plt.subplots(figsize=(11, 6))
-    bins = np.arange(-150, 31, 5)
-    ax.hist(np.clip(pris, -150, 29.9), bins=bins, weights=e / 1e3, color=ORANGE, alpha=0.85, edgecolor="white")
-    ax.axvline(B, color=ROD, lw=1.8, ls="--")
-    ax.annotate(f"our bid = variable cost B ≈ {B:.0f}", (B, ax.get_ylim()[1] * 0.92), xytext=(-6, 0),
-                textcoords="offset points", ha="right", fontsize=11, color=ROD)
-    ax.axvline(0, color=GRA, lw=1)
-    andel = e[pris < 0].sum() / e.sum()
-    ax.set_xlabel("Down-regulation price paid (EUR/MWh, below −150 collected in the first bar)")
-    ax.set_ylabel("Activated energy (GWh)")
-    ax.set_title(f"We are activated when the down price is below B – {andel:.0%} of the energy at negative prices",
-                 loc="left", pad=12, fontsize=14)
-    notis(fig, f"Base case, Jan 2024 – Nov 2026, {e.sum() / 1e3:.0f} GWh. Negative price = SvK pays Forsmark to reduce output. "
-               "Gain per MWh = B − price.")
-    fig.tight_layout(rect=(0, 0.05, 1, 1))
-    spara(fig, "activation_price_histogram.png", UT_RES)
 
 
 ZOOM_DAG = "2025-04-03"     # dag med både day-ahead-block (80 %) och många mFRR-aktiveringar
@@ -951,152 +806,17 @@ def fig_ramper(ar=2026):
     return rader
 
 
-# ================================================================ gamla figurer (old_pictures)
-def gammal_spot_minus_ned():
-    ss = defaultdict(list)
-    for r in bk.las_energi(start="2025-03-05"):
-        ss[period(r["t"])].append((r["q"], r["s"] - r["p"]))
-    rita_budmoln({P: ss[P] for P in FARG if P != "2024"},
-                 "Spot minus EAM down price – SE3 (what a down-regulator earns per MWh vs. spot)",
-                 "Day-ahead price − EAM down price (EUR/MWh)", "Activated down volume in price-coupled zones (MW)",
-                 "spot_minus_eam_down_SE3.png", ylim=(-5, 150), xlim=(0, 900), reflinjer=((0, ""),), mapp=UT_OLD,
-                 text="15-min periods with down activation in SE3, Mar 2025 – Nov 2026. Day-ahead SE3 from ENTSO-E "
-                      "(hourly before 1 Oct 2025, 15-min after). Line: median per 25 MW bin, band: 25–75 %.")
-
-
-# ================================================================ utforskning (val av budkurva)
-def utf_las_cm():
-    rader = []
-    import csv
-    H, lokal = defaultdict(dict), {}
-    with open(os.path.join(bk.CACHE, "mimer_mFRR_CM.csv"), encoding="utf-8") as f:
-        for d in csv.DictReader(f):
-            t = d["time_utc"][:16]
-            H[t][d["Elområde"]] = (float(d["mFRR Ned Pris (EUR/MW)"] or "nan"), float(d["mFRR Ned Volym (MW)"] or 0))
-            lokal[t] = d["period_local"]
-    for t, v in sorted(H.items()):
-        if "SN3" not in v:
-            continue
-        p3, q3 = v["SN3"]
-        if not (q3 > 0 and p3 == p3):
-            continue
-        qc = sum(v[z][1] for z in bk.ZON if z in v and abs(v[z][0] - p3) < 1e-9)
-        rader.append({"dag": dt.date.fromisoformat(lokal[t][:10]), "p": p3, "SE3": q3, "kopplad": qc})
-    return rader
-
-
-def utf_kvartal(rader, vol):
-    grupper = defaultdict(list)
-    for r in rader:
-        grupper[f"{r['dag'].year} Q{(r['dag'].month - 1) // 3 + 1}"].append(r)
-    nycklar = sorted(grupper)
-    rad = -(-len(nycklar) // 4)
-    fig, ax = plt.subplots(rad, 4, figsize=(16, 3.3 * rad), sharex=True, sharey=True)
-    ax = ax.ravel()
-    kurvor = {}
-    for i, k in enumerate(nycklar):
-        q = np.array([r[vol] for r in grupper[k]]); p = np.array([r["p"] for r in grupper[k]])
-        kurvor[k] = bk.isoton(q, p)
-        ax[i].scatter(q, p, s=4, color=GRA, alpha=0.25, linewidths=0)
-        ax[i].plot(*kurvor[k], color="#d85a30", lw=2, drawstyle="steps-mid")
-        ax[i].set_title(f"{k}  (n={len(q)}, median {np.median(p):.1f})", fontsize=11, loc="left")
-    for j in range(len(nycklar), len(ax)):
-        ax[j].axis("off")
-    ax[0].set_ylim(0, 40); ax[0].set_xlim(0, 900 if vol == "kopplad" else 450)
-    fig.supxlabel(f"Procured down volume, {'price-coupled zones' if vol == 'kopplad' else 'SE3 only'} (MW)")
-    fig.supylabel("CM down price SE3 (EUR/MW/h, clipped at 40)")
-    fig.suptitle(f"mFRR CM down SE3 – monotone bid curve per quarter (volume: {vol})", x=0.01, ha="left")
-    fig.tight_layout()
-    spara(fig, f"cm_kvartal_smamultiplar_{vol}.png", UT_OLD)
-    fig, a = plt.subplots(figsize=(11, 6))
-    cmap = plt.get_cmap("viridis")
-    for i, k in enumerate(nycklar):
-        a.plot(*kurvor[k], color=cmap(i / max(len(nycklar) - 1, 1)), lw=1.8, label=k, drawstyle="steps-mid")
-    a.set_yscale("log"); a.set_ylim(0.3, 100)
-    a.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
-    a.set_xlabel(f"Procured down volume, {vol} (MW)"); a.set_ylabel("CM down price (EUR/MW/h, log)")
-    a.set_title(f"Quarterly monotone bid curves, SE3 down (volume: {vol}) – dark = old, yellow = new", loc="left", fontsize=13)
-    a.legend(ncol=2, fontsize=9, loc="upper left")
-    fig.tight_layout()
-    spara(fig, f"cm_kvartal_overlagg_{vol}.png", UT_OLD)
-
-
-def utf_slumpdagar(rader, vol, fonster=28, antal=9, fro=7):
-    per_dag = defaultdict(list)
-    for r in rader:
-        per_dag[r["dag"]].append(r)
-    dagar = sorted(d for d in per_dag if d >= min(per_dag) + dt.timedelta(days=fonster) and len(per_dag[d]) >= 20)
-    random.seed(fro)
-    fig, ax = plt.subplots(3, 3, figsize=(15, 11))
-    for a, d in zip(ax.ravel(), sorted(random.sample(dagar, antal))):
-        g = per_dag[d]
-        hist = [r for r in rader if d - dt.timedelta(days=fonster) <= r["dag"] < d]
-        qh = np.array([r[vol] for r in hist]); ph = np.array([r["p"] for r in hist])
-        q = np.array([r[vol] for r in g]); p = np.array([r["p"] for r in g])
-        a.scatter(qh, ph, s=4, color="#b4b2a9", alpha=0.3, linewidths=0, label=f"previous {fonster} days")
-        a.plot(*bk.isoton(qh, ph), color=BLA, lw=2, drawstyle="steps-mid", label=f"{fonster}-day curve (prior)")
-        a.plot(*bk.isoton(q, p), color="#d85a30", lw=2, drawstyle="steps-mid", label="same-day curve")
-        a.scatter(q, p, s=28, color="#d85a30", edgecolor="white", zorder=3, label="hours of the day")
-        a.set_ylim(0, max(np.percentile(np.concatenate([ph, p]), 97) * 1.2, 3))
-        a.set_xlim(0, max(qh.max(), q.max()) * 1.05)
-        a.set_title(f"{d}  ({d:%a})", loc="left", fontsize=12)
-    ax[0, 0].legend(fontsize=8, loc="upper left")
-    fig.supxlabel(f"Procured down volume, {vol} (MW)")
-    fig.supylabel("CM down price SE3 (EUR/MW/h)")
-    fig.suptitle(f"Random days: same-day vs prior {fonster}-day monotone curve (volume: {vol})", x=0.01, ha="left")
-    fig.tight_layout()
-    spara(fig, f"cm_slumpdagar_{vol}.png", UT_OLD)
-
-
-def utf_backtest(rader, fonster=(1, 3, 7, 14, 28, 56, 90, 10000), start=dt.date(2024, 1, 1)):
-    per_dag = defaultdict(list)
-    for r in rader:
-        per_dag[r["dag"]].append(r)
-    dagar = sorted(per_dag)
-    fig, a = plt.subplots(figsize=(10, 5.5))
-    print("Backtest CM-budkurva (MAE, EUR/MW/h)")
-    for vol, c in (("SE3", BLA), ("kopplad", GRON)):
-        mae_k, mae_p = [], []
-        for f in fonster:
-            fk, fp = [], []
-            for i, d in enumerate(dagar):
-                if d < start:
-                    continue
-                hist = [r for dd in dagar[max(0, i - f):i] if (d - dd).days <= f for r in per_dag[dd]]
-                if len(hist) < 12:
-                    continue
-                qh = np.array([r[vol] for r in hist]); ph = np.array([r["p"] for r in hist])
-                q = np.array([r[vol] for r in per_dag[d]]); p = np.array([r["p"] for r in per_dag[d]])
-                fk.extend(np.abs(np.interp(q, *bk.isoton(qh, ph)) - p))
-                fp.extend(np.abs(np.median(ph) - p))
-            mae_k.append(np.mean(fk)); mae_p.append(np.mean(fp))
-            print(f"  {vol:8} {('alla' if f >= 10000 else f'{f} d'):>6}: kurva {mae_k[-1]:.2f}, platt {mae_p[-1]:.2f}")
-        x = range(len(fonster))
-        a.plot(x, mae_k, color=c, marker="o", lw=2, label=f"monotone curve, volume {vol}")
-        a.plot(x, mae_p, color=c, marker="s", lw=1.2, ls="--", label=f"flat (window median), {vol}")
-    a.set_xticks(range(len(fonster)), ["all" if f >= 10000 else f"{f} d" for f in fonster])
-    a.set_xlabel("Estimation window (days before the forecast day)")
-    a.set_ylabel("Mean absolute error, CM down price (EUR/MW/h)")
-    a.set_title("Out-of-sample backtest 2024–2026: which window predicts the hourly CM price best?", loc="left", fontsize=12)
-    a.legend(fontsize=10)
-    fig.tight_layout()
-    spara(fig, "cm_backtest.png", UT_OLD)
-
-
 # ================================================================ main
 def main(grupper):
     alla = not grupper
     u = None
-    if alla or "marknad" in grupper:
-        fig_budmoln()
-        fig_cm_over_tid()
-        fig_upp_spread()
-    if alla or {"marknad", "modell", "resultat"} & set(grupper):
+    if alla or {"bakgrund", "modell", "resultat"} & set(grupper):
         utfall = sim.kor()
         u, per, cmt, kost = utfall["underlag"], utfall["perioder"], utfall["cm"], utfall["kostnad"]
         dar = utfall["da"]
-    if alla or "marknad" in grupper:
+    if alla or "bakgrund" in grupper:
         fig_pris_och_f3(u)
+        fig_f3_drift(u)
     if alla or "modell" in grupper:
         fig_modellkurvor()
         fig_verkningsgrad(u)
@@ -1109,18 +829,10 @@ def main(grupper):
         fig_mfrr_only(utfall["resultat"])
         fig_resultat_manad(per, cmt, dar)
         fig_priser_med_utan(per, cmt)
-        fig_aktiveringspris(per)
         fig_zoom(u, per, dar)
         fig_zoom(u, per, dar, d="2025-09-16", fil="zoom_day_all_three.png")
         fig_zoom_spot(u, dar)
         fig_bransle(per, kost, dar)
-    if "gamla" in grupper:
-        gammal_spot_minus_ned()
-        rader = utf_las_cm()
-        for vol in ("SE3", "kopplad"):
-            utf_kvartal(rader, vol)
-            utf_slumpdagar(rader, vol)
-        utf_backtest(rader)
 
 
 if __name__ == "__main__":
