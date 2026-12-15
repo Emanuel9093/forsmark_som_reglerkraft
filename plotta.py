@@ -401,8 +401,9 @@ def staplar(ax, res, fall, w):
     """Staplade resultatstaplar per år. fall = [(rampfall, B_fall, etikett)]. Returnerar (x-ticks, etiketter)."""
     ar = sorted({r["ar"] for r in res})
     xt, xl = [], []
-    for i, (rf, bf, namn) in enumerate(fall):
-        rr = {r["ar"]: r for r in res if r["rampfall"] == rf and r["B_fall"] == bf and r["dagfore"] == "ja"}
+    for i, (rf, bf, namn, *da) in enumerate(fall):
+        da = da[0] if da else "ja"
+        rr = {r["ar"]: r for r in res if r["rampfall"] == rf and r["B_fall"] == bf and r["dagfore"] == da}
         x = np.arange(len(ar)) + (i - (len(fall) - 1) / 2) * (w + 0.03)
         b = np.zeros(len(ar))
         for nyckel, c, a, hatch, _ in RES_DELAR:
@@ -419,7 +420,7 @@ def staplar(ax, res, fall, w):
         ax.bar(x[m], cmu[m], w, bottom=b[m], facecolor="none", edgecolor=GRON, lw=1.4, ls="--")
         for xi, tot, cu in zip(x, b, cmu):
             ax.annotate(f"{tot:.1f}", (xi, tot + cu), xytext=(0, 3), textcoords="offset points", ha="center",
-                        fontsize=12, fontweight="bold" if (rf, bf) == ("bas", "bas") else "normal")
+                        fontsize=12, fontweight="bold" if (rf, bf, da) == ("bas", "bas", "ja") else "normal")
             if cu >= 0.05:
                 ax.annotate(f"+{cu:.1f}", (xi, tot + cu), xytext=(0, 19), textcoords="offset points", ha="center",
                             fontsize=10, color=GRON)
@@ -455,6 +456,20 @@ def fig_resultat_ar(res):
                + NOTIS_CMUPP + " Extreme prices (−10 000 and −4 750 €/MWh in 2025) may be adjusted by SvK.", 130)
     fig.tight_layout(rect=(0, 0.12, 1, 1))
     spara(fig, "results_annual_base.png", UT_RES)
+
+
+def fig_mfrr_only(res):
+    """Reservbild: basfallet mot enbart mFRR (ingen 80 %-spotföljning i day-ahead)."""
+    fig, ax = plt.subplots(figsize=(15, 6.4))
+    xt, xl = staplar(ax, res, [("bas", "bas", "mFRR only", "nej"), ("bas", "bas", "Base case", "ja")], 0.36)
+    ax.set_xticks(xt, xl, fontsize=11)
+    ax.set_title("Base case compared with mFRR only (no day-ahead load following)", loc="left", pad=12)
+    legend_resultat(ax, loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False)
+    notis(fig, "mFRR only: F3 bids 59 MW of mFRR down (CM + EAM, bid = B, floor 60 % thermal) but runs at full "
+               "power in day-ahead, so there is no 80 % level, no EAM up and no CM up. Base case adds the day-ahead "
+               "bid at B. " + NOTIS_CMUPP, 130)
+    fig.tight_layout(rect=(0, 0.12, 1, 1))
+    spara(fig, "results_annual_mfrr_only_vs_base.png", UT_RES)
 
 
 def fig_kanslighet(res):
@@ -840,16 +855,25 @@ def fig_bransle(per, kost, dar):
     spara(fig, "fuel_saved_cumulative.png", UT_RES)
 
 
-def fig_ramper():
-    """Observerade ramphastigheter vid F3:s sex senaste regleringar på hög effekt (2026).
+RAMP_HANDELSER = {
+    2026: ["2026-01-17 10:00", "2026-04-22 11:00", "2026-07-04 10:00",
+           "2026-09-29 09:00", "2026-10-14 13:00", "2026-11-10 10:00"],
+    # 2024: alla sänkningar från full effekt (>100 MW på en timme) som går tillbaka upp, utan haverier till 0 MW
+    2024: ["2024-04-07 00:00", "2024-04-10 00:00", "2024-04-14 00:00", "2024-05-22 23:00", "2024-06-04 23:00",
+           "2024-07-06 00:00", "2024-07-14 00:00", "2024-07-28 00:00", "2024-08-01 00:00"],
+}
+
+
+def fig_ramper(ar=2026):
+    """Observerade ramphastigheter vid F3:s regleringar från full effekt (2026: de sex senaste, 2024: alla).
 
     ENTSO-E ger timvärden, så en ramp mellan två stabila timmar måste ha skett inom de
     mellanliggande timmarna: hastigheten är minst ΔP / (max(k−1, 1)·60) MW/min."""
     import pandas as pd
     H = pd.Timedelta(hours=1)
-    handelser = ["2026-01-17 10:00", "2026-04-22 11:00", "2026-07-04 10:00",
-                 "2026-09-29 09:00", "2026-10-14 13:00", "2026-11-10 10:00"]
-    filer = sorted(f for f in os.listdir(sim.CACHE) if f.startswith(("forsmark3_effekt_2025", "forsmark3_effekt_2026")))
+    handelser = RAMP_HANDELSER[ar]
+    filer = sorted(f for f in os.listdir(sim.CACHE)
+                   if f.startswith(tuple(f"forsmark3_effekt_{a}" for a in (ar - 1, ar, ar + 1))))
     P = pd.concat([pd.read_csv(os.path.join(sim.CACHE, f), parse_dates=["time_utc"]).set_index("time_utc")["P_MW"]
                    for f in filer])
     P.index = pd.to_datetime(P.index, utc=True)
@@ -874,6 +898,7 @@ def fig_ramper():
             r["rate"] = abs(r["dP"]) / (max(r["k"] - 1, 1) * 60)
         return out
 
+    xmax = 30 if ar == 2026 else 60
     rader, spar = [], []
     for s in handelser:
         s = pd.Timestamp(s, tz="Europe/Stockholm")
@@ -882,27 +907,33 @@ def fig_ramper():
         upp = next(r for r in R if r["sgn"] > 0 and r["dP"] > 100)
         ned = [r for r in R if r["sgn"] < 0 and r["end"] <= upp["start"]]
         o = ev[(ev["start"] <= s + 2 * H) & (ev["stop"] >= s - H)]
-        planerad = (o["typ"] == "Planerad").any()
-        rader.append((f"{s:%d %b}", planerad, max(ned, key=lambda r: abs(r["dP"]))["rate"], upp["rate"]))
-        spar.append((P[s - 3 * H: s + pd.Timedelta(hours=30)], s, planerad))
+        planerad = (o["typ"] == "Planerad").any() or o.empty    # utan UMM = planerad (prisdriven)
+        ingen_umm = o.empty
+        rader.append((f"{s:%d %b}", planerad, max(ned, key=lambda r: abs(r["dP"]))["rate"], upp["rate"], ingen_umm))
+        spar.append((P[s - 3 * H: s + pd.Timedelta(hours=xmax)], s, planerad))
 
-    fig = plt.figure(figsize=(13, 8.2))
+    fig = plt.figure(figsize=(13 if len(rader) <= 6 else 15, 8.2))
     gs = fig.add_gridspec(2, 2, height_ratios=[1.25, 1])
     ax = fig.add_subplot(gs[0, :])
     cmap = plt.get_cmap("viridis")
     for i, ((x, t0, pl), r) in enumerate(zip(spar, rader)):
         ax.step((x.index - t0) / H, x.values, where="post", lw=1.8, color=cmap(i / (len(spar) - 1)),
                 ls="-" if pl else "--", label=r[0] + ("" if pl else " (unplanned)"))
-    ax.set_xlim(-3, 30)
+    ax.set_xlim(-3, xmax)
     ax.set_ylim(600, 1260)
     ax.set_xlabel("Hours after the start of the regulation")
     ax.set_ylabel("Electric output (MW)")
-    ax.set_title("Forsmark 3's six latest power reductions from full power, 2026 (hourly averages)", loc="left", pad=10)
-    ax.legend(fontsize=10, ncol=3, loc="lower right")
+    if ar == 2026:
+        ax.set_title("Forsmark 3's six latest power reductions from full power, 2026 (hourly averages)", loc="left", pad=10)
+    else:
+        n_upl = sum(not r[1] for r in rader)
+        ax.set_title(f"Forsmark 3's power reductions from full power, {ar} (hourly averages"
+                     + (", none with a UMM)" if n_upl == 0 else ")"), loc="left", pad=10)
+    ax.legend(fontsize=10, ncol=3 if len(rader) <= 6 else 5, loc="lower right")
     for j, (kol, titel, val) in enumerate([(2, "Down: largest ramp", 7.0), (3, "Up: fast ramp from the low level", 5.9)]):
         a = fig.add_subplot(gs[1, j])
         v = [r[kol] for r in rader]
-        a.bar(range(len(v)), v, 0.6, color=[BLA if r[1] else ROD for r in rader], alpha=0.85)
+        a.bar(range(len(v)), v, 0.6, color=[GRON if r[4] else BLA if r[1] else ROD for r in rader], alpha=0.85)
         for xi, vi in enumerate(v):
             a.text(xi, vi, f"≥{vi:.1f}", ha="center", va="bottom", fontsize=11)
         a.axhline(val, color=ORANGE, lw=2, ls="--")
@@ -912,11 +943,12 @@ def fig_ramper():
         a.set_ylim(0, 8.5)
         a.set_title(titel, loc="left", fontsize=14)
         a.grid(axis="x", visible=False)
-    notis(fig, "Blue = planned, red = unplanned (UMM). ENTSO-E gives hourly values, so a ramp between two stable hours "
+    notis(fig, "Blue = planned UMM, red = unplanned UMM, green = no UMM (price-driven). ENTSO-E gives hourly values, so a ramp between two stable hours "
                "happened within the hour(s) in between: the true rate is at least this high. The model uses the highest "
                "observed rates. The slower up-ramp (5.9 MW/min × 10 min = 59 MW) sets our bid volume.", 150)
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
-    spara(fig, "f3_observed_ramp_rates_2026.png")
+    fig.tight_layout(rect=(0, 0.075, 1, 1))
+    spara(fig, f"f3_observed_ramp_rates_{ar}.png")
+    return rader
 
 
 # ================================================================ gamla figurer (old_pictures)
@@ -1070,9 +1102,11 @@ def main(grupper):
         fig_verkningsgrad(u)
         fig_klarering_exempel(u, per)
         fig_ramper()
+        fig_ramper(2024)
     if alla or "resultat" in grupper:
         fig_resultat_ar(utfall["resultat"])
         fig_kanslighet(utfall["resultat"])
+        fig_mfrr_only(utfall["resultat"])
         fig_resultat_manad(per, cmt, dar)
         fig_priser_med_utan(per, cmt)
         fig_aktiveringspris(per)

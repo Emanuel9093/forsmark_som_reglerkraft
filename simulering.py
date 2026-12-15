@@ -488,6 +488,7 @@ def kor(kost=None, spara=True, u=None):
     fall = [(f, "bas", kost) for f in itertools.product(RAMPFALL, BUDSTRATEGI, MED_CM, DAGFORE)]
     for bf in B_KANSLIGHET:      # känslighet för rörlig kostnad: bara basfallets ramp
         fall.append((BASFALL, f"{bf:g}", {a: {**k, "B_fast": bf} for a, k in kost.items()}))
+    fall.append((BASFALL[:3] + (False,), "bas", kost))   # reservbild: bara mFRR, ingen 80 %-spotföljning
     for (ramp, bud, med_cm, da), b_fall, ko in fall:
         per, cmt, dar = simulera(u, ko, ramp, bud, med_cm, da)
         rf = RAMPFALL[ramp]
