@@ -1,12 +1,17 @@
 # Load following with Forsmark 3
 
 Nuclear engineering course project by Christopher Beckett, Emanuel Briceno and Leo Lindström.
+An independent student analysis based on public market data, not made with or for Vattenfall.
 
 **The question:** how profitable would it have been for Forsmark 3 (F3) to load-follow in
 2024–2026, by lowering its output to 80 % when the spot price is below the variable cost B, and by
 offering mFRR (a balancing service for Svenska kraftnät, the Swedish TSO)?
 
 The presentation is in [`Load following with Forsmark 3.pdf`](Load%20following%20with%20Forsmark%203.pdf).
+
+![Value for Forsmark 3 compared with no regulation, base case](figurer/resultat/results_annual_base.png)
+
+**Main result:** load following would have been worth 6.3 M€ (2024), 13.8 M€ (2025) and 3.3 M€ (2026, to November) compared with running at full power. Most of the value comes from mFRR down capacity (CM) and from cutting output to 80 % when the spot price is below the variable cost.
 
 ## Quick start
 

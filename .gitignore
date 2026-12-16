@@ -2,3 +2,7 @@ __pycache__/
 # ENTSO-E per-unit data: >100 MB (over GitHub's file limit), rebuilt by nedladdning/nedladdning_entsoe_enheter.py
 data/entsoe_enheter/
 data/entsoe_produktion_per_enhet_SE.csv
+
+# Claude Code
+.claude/
+CLAUDE.md
